@@ -143,7 +143,6 @@ class P2UiCraftTopBarSortTest {
                     onVisibleTabsChange = {},
                     onStartupTabChange = {},
                     onDoubleTapHomeRefreshChange = {},
-                    onAutoHideTopBarChange = {},
                     onBack = {},
                     dualCapsuleTopBar = checked,
                     onDualCapsuleTopBarChange = {

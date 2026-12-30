@@ -26,9 +26,6 @@ fun NavigationSettingsScreen(
     onVisibleTabsChange: (List<BottomTab>) -> Unit,
     onStartupTabChange: (BottomTab) -> Unit,
     onDoubleTapHomeRefreshChange: (Boolean) -> Unit,
-    // 旧签名兼容占位：V6.6 已移除「顶栏自动收起」开关，调用方仍传该参数但不再生效。
-    @Suppress("UNUSED_PARAMETER")
-    onAutoHideTopBarChange: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onBottomBarIconOnlyChange: (Boolean) -> Unit = {},

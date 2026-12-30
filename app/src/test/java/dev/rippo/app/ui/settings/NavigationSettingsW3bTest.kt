@@ -36,7 +36,6 @@ class NavigationSettingsW3bTest {
                     onVisibleTabsChange = {},
                     onStartupTabChange = {},
                     onDoubleTapHomeRefreshChange = {},
-                    onAutoHideTopBarChange = {},
                     onBack = {},
                 )
             }
@@ -68,10 +67,6 @@ class NavigationSettingsW3bTest {
                     onVisibleTabsChange = {},
                     onStartupTabChange = {},
                     onDoubleTapHomeRefreshChange = {},
-                    onAutoHideTopBarChange = {
-                        prefs = prefs.copy(autoHideTopBar = it)
-                        latestPrefs = prefs
-                    },
                     onBottomBarIconOnlyChange = {
                         prefs = prefs.copy(bottomBarIconOnly = it)
                         latestPrefs = prefs
