@@ -40,6 +40,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -410,8 +411,11 @@ fun FeedScreen(
     // 外部单击 Home（scrollToTopTrigger）与双击 Home（state.scrollToTopRequestId）仅在数值递增时触发一次：
     // 退出看图器/详情页重新挂载、拖拽关闭/预测性返回挂载底层预览，或 pager 切回导致 0→N 回弹时，
     // 都不得把已保存的滚动位置重新动画滚回顶部。
+    // lastHandledScrollToTopTrigger 保留 rememberSaveable（与导航层持久化的 scrollToTopTriggers 配对）；
+    // lastHandledScrollToTopRequestId / lastHandledRefreshRequestId 与 ViewModel 生命周期对齐用 remember，
+    // 避免 Activity 重建后残留旧水位吞掉后续回顶与刷新置顶。
     var lastHandledScrollToTopTrigger by rememberSaveable { mutableIntStateOf(scrollToTopTrigger) }
-    var lastHandledScrollToTopRequestId by rememberSaveable(state.selectedGroupId) {
+    var lastHandledScrollToTopRequestId by remember(state.selectedGroupId) {
         mutableLongStateOf(state.scrollToTopRequestId)
     }
     LaunchedEffect(scrollToTopTrigger) {
@@ -430,16 +434,17 @@ fun FeedScreen(
             }
         }
     }
-    // 刷新完成后（新微博前置插入会触发 LazyColumn key 锚定旧顶项），仅当 refreshRequestId 递增
-    // 且本轮刷新已落稳时回顶一次；退出看图器/详情重挂载时 watermark 已一致，绝不会误回顶。
-    var lastHandledRefreshRequestId by rememberSaveable(state.selectedGroupId) {
+    // 刷新完成后（新微博前置插入会触发 LazyColumn key 锚定旧顶项），用 SideEffect +
+    // requestScrollToItem(0, 0) 在同一帧 measure 前清掉旧首项锚定并直接置顶，消除先跳旧顶再拉起回弹；
+    // 退出看图器/详情重挂载时 watermark 已与当前 refreshRequestId 一致，绝不会误回顶。
+    val lastHandledRefreshRequestId = remember(state.selectedGroupId) {
         mutableLongStateOf(state.refreshRequestId)
     }
-    LaunchedEffect(state.selectedGroupId, state.refreshRequestId, state.isRefreshing, state.errorMessage) {
-        if (!state.isRefreshing && state.refreshRequestId > lastHandledRefreshRequestId) {
-            lastHandledRefreshRequestId = state.refreshRequestId
+    SideEffect {
+        if (!state.isRefreshing && state.refreshRequestId > lastHandledRefreshRequestId.longValue) {
+            lastHandledRefreshRequestId.longValue = state.refreshRequestId
             if (state.errorMessage == null && state.items.isNotEmpty()) {
-                listState.animateScrollToItem(0)
+                listState.requestScrollToItem(0, 0)
             }
         }
     }
@@ -486,9 +491,8 @@ fun FeedScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // 折叠连接挂在根 Column：PullToRefreshBox 的子连接先处理下拉刷新
-                // overscroll，余量再驱动顶栏（及共用同一状态的底栏）enterAlways 回弹，
-                // 不与下拉刷新抢同一次 overscroll 消耗。
+                // 折叠连接挂在根 Column：注意 Compose onPreScroll 父优先，顶栏折叠时下拉会先
+                // 展开顶/底栏再由 PullToRefreshBox 消费 overscroll；onPostScroll 由子到父回收余量。
                 .then(
                     if (scrollState != null) {
                         Modifier.nestedScroll(scrollState.nestedScrollConnection)

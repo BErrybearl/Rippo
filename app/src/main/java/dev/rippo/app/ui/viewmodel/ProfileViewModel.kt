@@ -7,6 +7,7 @@ import dev.rippo.app.domain.model.RippoPost
 import dev.rippo.app.domain.model.RippoUser
 import dev.rippo.app.ui.profile.AccountSummary
 import dev.rippo.app.ui.profile.BrowseHistoryItem
+import dev.rippo.app.ui.profile.ProfileHubTab
 import dev.rippo.app.ui.profile.ProfileUiState
 import dev.rippo.app.ui.profile.ReadLaterItem
 import dev.rippo.app.ui.profile.extractAlbumMedia
@@ -171,12 +172,13 @@ class ProfileViewModel(
     private var loadedAlbumUid: String? = null
     private var loadedFavoritesUid: String? = null
     private var loadedLikesUid: String? = null
+    private var activeHubTab: ProfileHubTab? = null
 
     init {
         refresh()
     }
 
-    fun refresh() {
+    fun refresh(refreshActiveTab: Boolean = false) {
         if (_isLoading.value) return
         _isLoading.value = true
         _errorMessage.value = null
@@ -192,6 +194,7 @@ class ProfileViewModel(
                     loadedAlbumUid = null
                     loadedFavoritesUid = null
                     loadedLikesUid = null
+                    activeHubTab = null
                 }
                 activeUid = uid
                 val baseState = snapshot.toUiState(localItems)
@@ -222,6 +225,9 @@ class ProfileViewModel(
                     )
                 } else {
                     baseState
+                }
+                if (refreshActiveTab && sameAccount && !isPlaceholderAccountUid(uid)) {
+                    refreshActiveHubTab()
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -261,6 +267,7 @@ class ProfileViewModel(
                     loadedAlbumUid = null
                     loadedFavoritesUid = null
                     loadedLikesUid = null
+                    activeHubTab = null
                     _uiState.value = snapshot.toUiState(localItems)
                 }
                 switchedUid = uid
@@ -355,6 +362,7 @@ class ProfileViewModel(
                         loadedAlbumUid = null
                         loadedFavoritesUid = null
                         loadedLikesUid = null
+                        activeHubTab = null
                         _uiState.value = snapshot.toUiState(localItems)
                     }
                     autoSwitchedUid = nextUid
@@ -421,6 +429,7 @@ class ProfileViewModel(
             loadedAlbumUid = null
             loadedFavoritesUid = null
             loadedLikesUid = null
+            activeHubTab = null
             _uiState.value = fallback.toUiState(items)
         }
     }
@@ -456,8 +465,19 @@ class ProfileViewModel(
         }
     }
 
+    private fun refreshActiveHubTab() {
+        when (activeHubTab) {
+            ProfileHubTab.POSTS -> loadMyPosts(force = true)
+            ProfileHubTab.ALBUM -> loadAlbum(force = true)
+            ProfileHubTab.FAVORITES -> loadFavorites(force = true)
+            ProfileHubTab.LIKES -> loadLikes(force = true)
+            ProfileHubTab.ABOUT, null -> Unit
+        }
+    }
+
     /** V6.3/V6.4「我」主页：懒加载当前账号的微博列表；不永久缓存空结果或失败态。 */
     fun loadMyPosts(force: Boolean = false) {
+        activeHubTab = ProfileHubTab.POSTS
         val uid = activeUid.trim()
         if (isPlaceholderAccountUid(uid)) return
         val current = _uiState.value
@@ -502,6 +522,7 @@ class ProfileViewModel(
 
     /** V6.4「我」主页：独立加载相册媒体墙，空或失败时自动回退 extractAlbumMedia(myPosts)。 */
     fun loadAlbum(force: Boolean = false) {
+        activeHubTab = ProfileHubTab.ALBUM
         val uid = activeUid.trim()
         if (isPlaceholderAccountUid(uid)) return
         val current = _uiState.value
@@ -594,6 +615,7 @@ class ProfileViewModel(
 
     /** V6.3/V6.4「我」主页：懒加载当前账号的收藏微博与真实总数；不永久缓存空结果或失败态。 */
     fun loadFavorites(force: Boolean = false) {
+        activeHubTab = ProfileHubTab.FAVORITES
         val uid = activeUid.trim()
         if (isPlaceholderAccountUid(uid)) return
         val current = _uiState.value
@@ -642,6 +664,7 @@ class ProfileViewModel(
 
     /** V6.3/V6.4「我」主页：懒加载当前账号的赞过微博列表；不永久缓存空结果或失败态。 */
     fun loadLikes(force: Boolean = false) {
+        activeHubTab = ProfileHubTab.LIKES
         val uid = activeUid.trim()
         if (isPlaceholderAccountUid(uid)) return
         val current = _uiState.value
