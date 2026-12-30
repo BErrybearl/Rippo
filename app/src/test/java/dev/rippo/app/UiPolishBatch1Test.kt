@@ -1,6 +1,7 @@
 package dev.rippo.app
 
 import androidx.compose.material3.SwitchColors
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,6 +50,8 @@ import dev.rippo.app.ui.settings.AppearanceSettingsScreen
 import dev.rippo.app.ui.settings.appearancePreviewAccentPalette
 import dev.rippo.app.ui.viewmodel.DiscoverDataSource
 import dev.rippo.app.ui.viewmodel.DiscoverViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -362,6 +365,59 @@ class UiPolishBatch1Test {
             listOf("普通热搜", "推广热搜"),
             viewModel.uiState.value.hotSearches.map { it.title },
         )
+    }
+
+    @Test
+    fun discoverViewModelToScreen_showsRecoveryEntryEvenAfterVmFilteredPromoted() {
+        val dataSource = object : DiscoverDataSource {
+            override suspend fun loadHotSearches(): List<HotSearchItem> = listOf(
+                HotSearchItem(rank = 1, title = "普通热搜", heatText = "100"),
+                HotSearchItem(rank = 2, title = "推广热搜", heatText = "荐", isPromoted = true),
+            )
+
+            override suspend fun loadSuperTopics(): List<SuperTopicItem> = emptyList()
+
+            override suspend fun checkInSuperTopic(topicId: String) = Unit
+        }
+        // 真实 ViewModel 驱动：Unconfined 下 init refresh 同步完成，无网络。
+        val viewModel = DiscoverViewModel(
+            dataSource = dataSource,
+            coroutineScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        val loaded = viewModel.uiState.value
+        assertTrue(loaded.hidePromoted)
+        assertEquals(listOf("普通热搜"), loaded.hotSearches.map { it.title })
+        assertTrue(
+            "生产态 VM 已把推广项过滤掉，页面拿不到隐藏计数",
+            loaded.hotSearches.none { it.isPromoted },
+        )
+
+        composeRule.setContent {
+            val state by viewModel.uiState.collectAsState()
+            RippoTheme(themeMode = UiThemeMode.LIGHT) {
+                DiscoverScreen(
+                    state = state,
+                    callbacks = DiscoverCallbacks(
+                        onToggleHidePromoted = { viewModel.setHidePromoted(it) },
+                    ),
+                )
+            }
+        }
+
+        // 默认隐藏推广，但恢复入口必须出现（不能依赖页面内的隐藏计数）。
+        composeRule.onNodeWithText("普通热搜").assertIsDisplayed()
+        composeRule.onNodeWithText("推广热搜").assertDoesNotExist()
+        composeRule.onNodeWithTag("discover_hide_promoted_switch").assertDoesNotExist()
+        composeRule.onNodeWithText("已隐藏推广热搜").assertIsDisplayed()
+        composeRule.onNodeWithText("显示推广").assertIsDisplayed()
+
+        // 点击恢复入口后，ViewModel 从缓存恢复推广条目，页面展示推广与「去推广」胶囊。
+        composeRule.onNodeWithTag("discover_show_promoted_entry").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("推广热搜").assertIsDisplayed()
+        composeRule.onNodeWithTag("discover_show_promoted_entry").assertDoesNotExist()
+        composeRule.onNodeWithTag("discover_hide_promoted_switch").assertIsDisplayed()
+        composeRule.onNodeWithText("去推广").assertIsDisplayed()
     }
 
     // ---------------------------------------------------------------- 4. 详情页

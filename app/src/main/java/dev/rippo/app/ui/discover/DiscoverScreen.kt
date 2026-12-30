@@ -393,15 +393,17 @@ fun DiscoverScreen(
                                 }
                             }
                             // 默认隐藏推广后，恢复入口收进榜单底部（避免右上角营销感「去推广」按钮）。
-                            if (!showHotSkeleton && state.hidePromoted) {
+                            // 生产态 ViewModel 会先过滤掉推广项，state.hotSearches 里没有可数项，
+                            // 因此不能以「计数 > 0」作为渲染前提，否则真机永远无法恢复显示。
+                            if (!showHotSkeleton && !state.isLoading &&
+                                errorMessage.isNullOrBlank() && state.hidePromoted
+                            ) {
                                 val hiddenPromotedCount = state.hotSearches.count { it.isPromoted }
-                                if (hiddenPromotedCount > 0) {
-                                    item(key = "discover_promoted_hidden_entry") {
-                                        DiscoverPromotedHiddenEntry(
-                                            hiddenCount = hiddenPromotedCount,
-                                            onShowPromoted = { callbacks.onToggleHidePromoted(false) },
-                                        )
-                                    }
+                                item(key = "discover_promoted_hidden_entry") {
+                                    DiscoverPromotedHiddenEntry(
+                                        hiddenCount = hiddenPromotedCount,
+                                        onShowPromoted = { callbacks.onToggleHidePromoted(false) },
+                                    )
                                 }
                             }
                         }
@@ -789,7 +791,11 @@ private fun DiscoverPromotedHiddenEntry(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Text(
-            text = "已隐藏 $hiddenCount 条推广热搜",
+            text = if (hiddenCount > 0) {
+                "已隐藏 $hiddenCount 条推广热搜"
+            } else {
+                "已隐藏推广热搜"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = tokens.textTertiary,
             maxLines = 1,
