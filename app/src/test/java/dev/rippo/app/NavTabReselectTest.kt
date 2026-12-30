@@ -220,7 +220,7 @@ class NavTabReselectTest {
         assertTrue(compact.contains("UiBottomTab.GROUPS -> { feedScrollCollapseState.reset() feedViewModel.refreshGroupsPage()"))
         assertTrue(compact.contains("UiBottomTab.DISCOVER -> { feedScrollCollapseState.reset() discoverViewModel.refresh()"))
         assertTrue(compact.contains("UiBottomTab.MESSAGE -> { feedScrollCollapseState.reset() messageViewModel.refresh()"))
-        assertTrue(compact.contains("UiBottomTab.PROFILE -> { feedScrollCollapseState.reset() profileViewModel.refresh()"))
+        assertTrue(compact.contains("UiBottomTab.PROFILE -> { feedScrollCollapseState.reset() profileViewModel.refresh(refreshActiveTab = true)"))
     }
 
     @Test

@@ -3238,7 +3238,7 @@ fun RippoMainShell(
                             }
                             UiBottomTab.PROFILE -> {
                                 feedScrollCollapseState.reset()
-                                profileViewModel.refresh()
+                                profileViewModel.refresh(refreshActiveTab = true)
                                 scrollToTopTriggers[tab] = (scrollToTopTriggers[tab] ?: 0) + 1
                             }
                         }
