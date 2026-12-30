@@ -1,8 +1,9 @@
 package dev.rippo.app.ui.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -26,7 +27,6 @@ import dev.rippo.app.ui.viewmodel.MessageViewModel
 import dev.rippo.app.ui.viewmodel.ProfileViewModel
 import dev.rippo.app.ui.viewmodel.SessionValidityOutcome
 import dev.rippo.app.ui.viewmodel.resolveHomeTimelineCount
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** R3-5：五个主 Tab ViewModel，统一通过 `viewModel()` 挂到 ComponentActivity 的 ViewModelStoreOwner。 */
@@ -37,6 +37,20 @@ internal class MainTabViewModels(
     val profile: ProfileViewModel,
     val filter: FilterViewModel,
 )
+
+/**
+ * R3-5：跨 Activity 配置变更存活的主 Tab 壳持有者（挂 Activity ViewModelStore）。
+ *
+ * 被复用的主 Tab ViewModel 工厂闭包只捕获本 holder，不捕获旧的组合对象：
+ * - 每次组合把最新 preferences 与 MainActivity 回调写入 holder，重建后新组合立即覆盖；
+ * - 偏好/过滤持久化使用 holder 的 viewModelScope（Activity 生命周期），不会随旧组合取消。
+ */
+internal class MainTabShellHolder : ViewModel() {
+    var preferences: RippoPreferences = RippoPreferences()
+    var onThemeChange: (UiThemeMode) -> Unit = {}
+    var onDensityChange: (UiDensityMode) -> Unit = {}
+    var onVisibleTabsChange: (List<UiBottomTab>) -> Unit = {}
+}
 
 /**
  * R3-5：主 Tab 5 个 ViewModel 的标准生命周期接线（替代原先 `remember { XxxViewModel(...) }`）。
@@ -51,28 +65,39 @@ internal fun rememberMainTabViewModels(
     container: RippoContainer?,
     repository: FeedRepository,
     preferences: RippoPreferences,
-    latestPrefsState: State<RippoPreferences>,
-    scope: CoroutineScope,
     onThemeChange: (UiThemeMode) -> Unit,
     onDensityChange: (UiDensityMode) -> Unit,
     onVisibleTabsChange: (List<UiBottomTab>) -> Unit,
 ): MainTabViewModels {
     val containerKey = System.identityHashCode(container)
-    val repositoryKey = System.identityHashCode(repository)
+    // R3-5：生产容器（Application 级）稳定；默认 repository 仅用于 container==null 的测试/预览兜底，
+    // 不能进入生产 VM key，否则 Activity 配置变更重建时 remember 出的新默认实例会导致 VM 重建/旧键残留。
+    val fallbackRepository = if (container == null) repository else null
+    val fallbackRepositoryKey = fallbackRepository?.let { System.identityHashCode(it) } ?: 0
+    val holder: MainTabShellHolder = viewModel(
+        key = "rippo_main_shell_holder_${containerKey}_$fallbackRepositoryKey",
+        factory = remember {
+            viewModelFactory { initializer { MainTabShellHolder() } }
+        },
+    )
+    holder.preferences = preferences
+    holder.onThemeChange = onThemeChange
+    holder.onDensityChange = onDensityChange
+    holder.onVisibleTabsChange = onVisibleTabsChange
 
     // 首页单一数据源：FeedViewModel 独占刷新入口。无容器（预览/测试）时用内存版
     // TimelineRemoteSource 适配旧的 FeedRepository，保证同一条 FeedScreen 接线仍可工作。
-    val feedFactory = remember(container, repository) {
+    val feedFactory = remember(container, fallbackRepository) {
         viewModelFactory {
             initializer {
                 FeedViewModel(
                     repository = container?.feedRepository ?: DomainFeedRepository(
-                        remoteSource = SampleTimelineRemoteSource(repository),
+                        remoteSource = SampleTimelineRemoteSource(fallbackRepository ?: repository),
                         filterEvaluator = object : PostFilterEvaluator {
                             override fun shouldHide(post: RippoPost, config: FilterConfig): Boolean =
                                 ContentFilterEngine(
                                     config,
-                                    showRecentlyLiked = latestPrefsState.value.state.showRecentlyLiked,
+                                    showRecentlyLiked = holder.preferences.state.showRecentlyLiked,
                                 ).shouldHidePost(post)
                         },
                         readPositionStore = InMemoryReadPositionStore(),
@@ -85,20 +110,20 @@ internal fun rememberMainTabViewModels(
                     },
                     // §W5E-3「首页加载微博时的条数」：每次拉流时读当前偏好（AUTO / 20 / 30 / 50）。
                     timelineCountProvider = {
-                        resolveHomeTimelineCount(latestPrefsState.value.state.homeTimelineCount)
+                        resolveHomeTimelineCount(holder.preferences.state.homeTimelineCount)
                     },
                     autoRefreshOnLaunchProvider = {
-                        latestPrefsState.value.state.autoRefreshOnLaunch
+                        holder.preferences.state.autoRefreshOnLaunch
                     },
                     autoRefreshOnGroupSwitchProvider = {
-                        latestPrefsState.value.state.autoRefreshOnGroupSwitch
+                        holder.preferences.state.autoRefreshOnGroupSwitch
                     },
                 )
             }
         }
     }
     val feedViewModel: FeedViewModel = viewModel(
-        key = "rippo_main_feed_${containerKey}_$repositoryKey",
+        key = "rippo_main_feed_${containerKey}_$fallbackRepositoryKey",
         factory = feedFactory,
     )
 
@@ -111,9 +136,9 @@ internal fun rememberMainTabViewModels(
                     } else {
                         FallbackDiscoverDataSource()
                     },
-                    initialHideHotBlock = latestPrefsState.value.state.hideHotBlock,
-                    initialRecordHotSearchHistory = latestPrefsState.value.state.recordHotSearchHistory,
-                    initialHotSearchHistory = latestPrefsState.value.state.hotSearchHistory,
+                    initialHideHotBlock = holder.preferences.state.hideHotBlock,
+                    initialRecordHotSearchHistory = holder.preferences.state.recordHotSearchHistory,
+                    initialHotSearchHistory = holder.preferences.state.hotSearchHistory,
                 )
             }
         }
@@ -147,7 +172,7 @@ internal fun rememberMainTabViewModels(
     )
 
     val profileViewModelHolder = remember { arrayOfNulls<ProfileViewModel>(1) }
-    val profileFactory = remember(container, repository) {
+    val profileFactory = remember(container) {
         viewModelFactory {
             initializer {
                 // Wave 6B：当前登录态有效性检查映射。无会话 → 未登录；心跳成功 → 在线；
@@ -205,30 +230,34 @@ internal fun rememberMainTabViewModels(
         }
     }
     val profileViewModel: ProfileViewModel = viewModel(
-        key = "rippo_main_profile_${containerKey}_$repositoryKey",
+        key = "rippo_main_profile_${containerKey}_$fallbackRepositoryKey",
         factory = profileFactory,
     )
     profileViewModelHolder[0] = profileViewModel
 
-    val filterFactory = remember(container, repository) {
+    val filterFactory = remember(container, fallbackRepository) {
         viewModelFactory {
             initializer {
                 FilterViewModel(
-                    initialPreferences = preferences.state,
+                    initialPreferences = holder.preferences.state,
                     backupCoordinator = container?.backupCoordinator ?: dev.rippo.app.data.repo.FilterBackupCoordinator(),
                     onPreferencesChanged = { newPrefs ->
-                        onThemeChange(newPrefs.themeMode.toUiThemeMode())
-                        onDensityChange(newPrefs.densityMode.toUiDensityMode())
-                        onVisibleTabsChange(newPrefs.visibleTabs.map { it.toUiBottomTab() })
+                        holder.onThemeChange(newPrefs.themeMode.toUiThemeMode())
+                        holder.onDensityChange(newPrefs.densityMode.toUiDensityMode())
+                        holder.onVisibleTabsChange(newPrefs.visibleTabs.map { it.toUiBottomTab() })
                         if (container != null) {
-                            scope.launch { container.preferencesRepository.applyState(newPrefs) }
+                            holder.viewModelScope.launch {
+                                container.preferencesRepository.applyState(newPrefs)
+                            }
                         }
                     },
                     onFilterConfigChanged = { newConfig ->
                         feedViewModel.updateFilterConfig(newConfig)
                         discoverViewModel.setHideHotSearch(newConfig.hideHotSearch)
                         if (container != null) {
-                            scope.launch { container.filterConfigStore.replaceAll(newConfig) }
+                            holder.viewModelScope.launch {
+                                container.filterConfigStore.replaceAll(newConfig)
+                            }
                         }
                     },
                 )
@@ -236,7 +265,7 @@ internal fun rememberMainTabViewModels(
         }
     }
     val filterViewModel: FilterViewModel = viewModel(
-        key = "rippo_main_filter_${containerKey}_$repositoryKey",
+        key = "rippo_main_filter_${containerKey}_$fallbackRepositoryKey",
         factory = filterFactory,
     )
 

@@ -28,7 +28,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.rippo.app.core.model.FeedRepository
 import dev.rippo.app.core.model.UiBottomTab
 import dev.rippo.app.core.model.UiFeedGroup
+import dev.rippo.app.core.model.UiDensityMode
 import dev.rippo.app.core.model.UiPost
+import dev.rippo.app.core.model.UiThemeMode
 import dev.rippo.app.core.model.UiUser
 import dev.rippo.app.core.theme.RippoTheme
 import dev.rippo.app.data.local.prefs.RippoPreferences
@@ -37,6 +39,7 @@ import dev.rippo.app.domain.model.RippoPost
 import dev.rippo.app.domain.model.RippoPreferencesState
 import dev.rippo.app.domain.model.RippoUser
 import dev.rippo.app.ui.media.ImageViewerSource
+import dev.rippo.app.ui.detail.DetailTab
 import dev.rippo.app.ui.navigation.PostDetailRouteState
 import dev.rippo.app.ui.navigation.RippoFramePhase
 import dev.rippo.app.ui.navigation.RippoMainShell
@@ -44,8 +47,11 @@ import dev.rippo.app.ui.navigation.RippoNavFrame
 import dev.rippo.app.ui.navigation.RippoNavigatorState
 import dev.rippo.app.ui.navigation.RippoRoute
 import dev.rippo.app.ui.navigation.RippoRouteMotionKind
+import dev.rippo.app.ui.navigation.RippoShellRender
 import dev.rippo.app.ui.navigation.RouteViewModelStoreOwner
 import dev.rippo.app.ui.navigation.motionKind
+import dev.rippo.app.ui.navigation.rememberRippoNavigator
+import dev.rippo.app.ui.navigation.rememberRippoShellState
 import dev.rippo.app.ui.navigation.resolveIsUnderlay
 import dev.rippo.app.ui.navigation.resolveRouteScrim
 import dev.rippo.app.ui.navigation.rippoFramePhase
@@ -119,18 +125,32 @@ class RouteLifecycleAndRestorationTest {
         val routeVm = ViewModelProvider(routeOwner, routeProbeFactory())[RouteProbeViewModel::class.java]
         idleMainLooper()
         assertEquals(2, nav.ownerCount())
+        // 模拟该路由帧已进入 AnimatedContent 组合（真实 Compose 中由帧内 DisposableEffect 登记）。
+        nav.onRouteFrameEntered(entryId)
 
         nav.popRoute()
         idleMainLooper()
 
-        assertEquals("路由 pop 必须触发该路由 VM 的 onCleared()", 1, routeVm.clearedCount)
-        assertTrue("路由 pop 必须取消该路由 VM 的 viewModelScope", routeVm.scopeCancelled)
-        assertTrue(routeOwner.isCleared)
-        assertFalse("pop 应移除该 entry 的详情 UI 状态", nav.detailRouteStates.containsKey(entryId))
+        // R3-5：退出帧仍组合期间只标记 retiring，不 remove/clear，避免退出帧重组重建 owner/VM。
+        assertEquals("退出帧未离开前不得触发 onCleared()", 0, routeVm.clearedCount)
+        assertFalse(routeOwner.isCleared)
+        assertTrue("退出帧未离开前保留详情 UI 状态", nav.detailRouteStates.containsKey(entryId))
         assertEquals(1, nav.routeStack.size)
-        assertEquals("pop 只清理被弹出 entry 的 owner，根路由 owner 仍存活", 1, nav.ownerCount())
+        assertEquals(2, nav.ownerCount())
         assertEquals(0, mainVm.clearedCount)
         assertFalse(mainVm.scopeCancelled)
+
+        // 退出帧离开组合后释放：触发 onCleared + 取消 scope，并移除 UI 状态；重复释放幂等。
+        nav.releaseRouteOwner(entryId)
+        idleMainLooper()
+        assertEquals("退出帧离开后必须触发该路由 VM 的 onCleared() 一次", 1, routeVm.clearedCount)
+        assertTrue("退出帧离开后必须取消该路由 VM 的 viewModelScope", routeVm.scopeCancelled)
+        assertTrue(routeOwner.isCleared)
+        assertFalse("释放后应移除该 entry 的详情 UI 状态", nav.detailRouteStates.containsKey(entryId))
+        assertEquals("只清理被弹出 entry 的 owner，根路由 owner 仍存活", 1, nav.ownerCount())
+        nav.releaseRouteOwner(entryId)
+        idleMainLooper()
+        assertEquals("重复 release 不得二次 onCleared", 1, routeVm.clearedCount)
     }
 
     @Test
@@ -459,6 +479,116 @@ class RouteLifecycleAndRestorationTest {
             0f,
             resolveRouteScrim(0, 1, RippoRouteMotionKind.Root, RippoFramePhase.Exit, deeper, popTarget, scrimPeak = 0.10f),
             0f,
+        )
+    }
+
+    // ---- 临时探针：带退出动画的 pop 不应复活/泄漏路由 owner ----
+
+    @Test
+    fun popRoute_withExitMotion_doesNotResurrectRouteOwner() {
+        val appContext = org.robolectric.RuntimeEnvironment.getApplication()
+        val previousScale = android.provider.Settings.Global.getFloat(
+            appContext.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+        android.provider.Settings.Global.putFloat(
+            appContext.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+        val repo = RouteLifecycleFeedRepository()
+        lateinit var nav: RippoNavigatorState
+        lateinit var capturedEnv: dev.rippo.app.ui.navigation.RippoRouteScope
+        val prefsState = mutableStateOf(
+            RippoPreferences(
+                state = RippoPreferencesState(
+                    visibleTabs = listOf(BottomTab.HOME),
+                    startupTab = BottomTab.HOME,
+                    animationSpeedScale = 1f,
+                    predictiveBackEnabled = false,
+                ),
+            ),
+        )
+        composeRule.setContent {
+            RippoTheme {
+                nav = rememberRippoNavigator()
+                val env = rememberRippoShellState(
+                    nav = nav,
+                    repository = repo,
+                    themeMode = UiThemeMode.SYSTEM,
+                    densityMode = UiDensityMode.COMPACT,
+                    visibleTabs = listOf(UiBottomTab.HOME),
+                    onThemeChange = {},
+                    onDensityChange = {},
+                    onVisibleTabsChange = {},
+                    onCookieSubmitted = {},
+                    container = null,
+                    preferences = prefsState.value,
+                )
+                RippoShellRender(nav, env)
+                capturedEnv = env
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "探针需要真实退出动画：routeMotionEnabled=${capturedEnv.routeMotionEnabled}, slide=${capturedEnv.slideDurationMs}",
+            capturedEnv.routeMotionEnabled,
+        )
+        val envBeforePop = capturedEnv
+        composeRule.runOnUiThread {
+            nav.pushRoute(RippoRoute.PostDetail(probePost("exit_probe")))
+        }
+        composeRule.mainClock.advanceTimeBy(700)
+        composeRule.waitForIdle()
+        assertEquals("push 后应创建路由 owner", 1, nav.ownerCount())
+        val poppedState = nav.detailRouteStates[1]
+        assertNotNull("push 后应有详情 UI 状态", poppedState)
+        val routeOwner = nav.ownerFor(1)
+        val routeProbe = ViewModelProvider(routeOwner, routeProbeFactory())[RouteProbeViewModel::class.java]
+        idleMainLooper()
+        val createdAfterPush = nav.ownerCreatedCount
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { nav.popRoute() }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        // 退出动画期间详情页自身状态变化（真实场景：评论/页签/加载态更新）→ route body 重组。
+        composeRule.runOnUiThread { poppedState!!.selectedTab.value = DetailTab.LIKES }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        // 退出动画期间壳状态变化（真实场景中 feed/preferences 等持续更新）→ 退出帧拿到新 env 后重组。
+        composeRule.runOnUiThread {
+            prefsState.value = prefsState.value.copy(
+                state = prefsState.value.state.copy(autoHideTopBar = !prefsState.value.state.autoHideTopBar),
+            )
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        assertTrue("壳状态变化应触发重组并产生新 env", capturedEnv !== envBeforePop)
+        // 退出帧重组期间：ownerFor 仍返回原 owner，不新建 owner/VM；旧 owner 尚未 clear。
+        assertSame("退出帧重组期间必须复用原 owner", routeOwner, nav.ownerFor(1))
+        assertEquals("退出帧重组期间不得新建 owner", createdAfterPush, nav.ownerCreatedCount)
+        assertEquals("退出帧重组期间 owner 尚未清理", 1, nav.ownerCount())
+        assertEquals("退出帧重组期间旧 VM 尚未 onCleared", 0, routeProbe.clearedCount)
+        assertFalse(routeOwner.isCleared)
+        composeRule.mainClock.advanceTimeBy(1200)
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = true
+        android.provider.Settings.Global.putFloat(
+            appContext.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            previousScale,
+        )
+        assertEquals("退出动画结束后 owner 应被清理且不复活", 0, nav.ownerCount())
+        assertEquals("退出帧离开组合后不得新建 owner", createdAfterPush, nav.ownerCreatedCount)
+        assertEquals("退出帧离开组合后 onCleared 恰一次", 1, routeProbe.clearedCount)
+        assertTrue("退出帧离开组合后旧 owner 已清理", routeOwner.isCleared)
+        assertFalse("退出帧离开组合后详情 UI 状态已移除", nav.detailRouteStates.containsKey(1))
+        assertEquals(
+            "退出动画结束后 ownerCount 应为 0",
+            0,
+            nav.ownerCount(),
         )
     }
 

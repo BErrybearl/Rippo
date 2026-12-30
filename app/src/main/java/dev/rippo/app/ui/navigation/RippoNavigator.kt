@@ -92,6 +92,10 @@ internal class RippoNavigatorState(
     val superTopicRouteStates = mutableMapOf<Int, SuperTopicRouteState>()
 
     private val routeOwners = mutableMapOf<Int, RouteViewModelStoreOwner>()
+    /** R3-5：已弹出但退出帧仍在组合中的 entryId；owner/UI 状态/保存态保留到退出帧离开组合。 */
+    private val retiringEntryIds = mutableSetOf<Int>()
+    /** 当前在 AnimatedContent 中实际组合的路由帧 entryId，用于判断 pop 后是否还有退出帧待清理。 */
+    private val activeFrameEntryIds = mutableSetOf<Int>()
 
     // 预测性返回/拖拽看图器关闭的临时状态（只影响覆盖层与预览，不修改 routeStack 直到提交）。
     val predictiveBackProgress = Animatable(0f)
@@ -110,20 +114,46 @@ internal class RippoNavigatorState(
     fun popRoute(skipExitMotion: Boolean = false) {
         if (routeStack.size > 1) {
             val poppedEntryId = routeEntryIds.removeAt(routeEntryIds.lastIndex)
-            routeStack.removeAt(routeStack.lastIndex)
-            detailRouteStates.remove(poppedEntryId)
-            userProfileRouteStates.remove(poppedEntryId)
-            followListRouteStates.remove(poppedEntryId)
-            superTopicRouteStates.remove(poppedEntryId)
-            // R3-5：路由项出栈即清理其 ViewModelStore（触发 onCleared + 取消 viewModelScope）。
-            routeOwners.remove(poppedEntryId)?.clear()
-            saveableStateHolder.removeState(poppedEntryId)
+            val poppedRoute = routeStack.removeAt(routeStack.lastIndex)
+            // R3-5：退出动画帧仍组合期间不得移除/清理 owner（否则退出帧重组会重建 owner/VM）；
+            // 先标记为 retiring，由退出帧 DisposableEffect 的 onDispose 调 releaseRouteOwner 清理。
+            retiringEntryIds += poppedEntryId
+            if (poppedRoute is RippoRoute.ImageViewer || poppedEntryId !in activeFrameEntryIds) {
+                // 看图器为透明覆盖层、不进入 AnimatedContent；未组合过帧的路由也没有退出帧可等。
+                releaseRouteOwner(poppedEntryId)
+            }
             val nextGeneration = navGeneration + 1
             if (skipExitMotion) {
                 skipExitMotionGeneration = nextGeneration
             }
             navGeneration = nextGeneration
         }
+    }
+
+    /** AnimatedContent 路由帧进入组合（供退出帧生命周期跟踪）。 */
+    fun onRouteFrameEntered(entryId: Int) {
+        activeFrameEntryIds += entryId
+    }
+
+    /** AnimatedContent 路由帧离开组合：若该 entry 已弹出，则在此 remove+clear（恰好一次）。 */
+    fun onRouteFrameDisposed(entryId: Int) {
+        activeFrameEntryIds -= entryId
+        releaseRouteOwner(entryId)
+    }
+
+    /**
+     * R3-5：退出帧离开组合后释放路由 entry 的 owner 与 UI 状态/保存态。
+     * 仅对已弹出（retiring）的 entry 生效，可重复调用；owner.clear() 幂等，onCleared 恰一次。
+     */
+    fun releaseRouteOwner(entryId: Int) {
+        if (entryId !in retiringEntryIds) return
+        retiringEntryIds.remove(entryId)
+        detailRouteStates.remove(entryId)
+        userProfileRouteStates.remove(entryId)
+        followListRouteStates.remove(entryId)
+        superTopicRouteStates.remove(entryId)
+        routeOwners.remove(entryId)?.clear()
+        saveableStateHolder.removeState(entryId)
     }
 
     // W6E：登录成功/切换账号会改变评论权限与可见评论；让栈内详情缓存失效，
@@ -138,13 +168,22 @@ internal class RippoNavigatorState(
     }
 
     /** 取得（或创建）某路由 entry 的 ViewModelStoreOwner；pop 时统一 clear。 */
-    fun ownerFor(entryId: Int): RouteViewModelStoreOwner =
-        routeOwners.getOrPut(entryId) { RouteViewModelStoreOwner() }
+    internal var ownerForCallCount = 0
+    internal var ownerCreatedCount = 0
+    fun ownerFor(entryId: Int): RouteViewModelStoreOwner {
+        ownerForCallCount += 1
+        return routeOwners.getOrPut(entryId) {
+            ownerCreatedCount += 1
+            RouteViewModelStoreOwner()
+        }
+    }
 
     /** 宿主销毁（或测试模拟销毁）时清理所有仍存活路由的 ViewModelStore。 */
     fun clearAllRouteOwners() {
         routeOwners.values.forEach { it.clear() }
         routeOwners.clear()
+        retiringEntryIds.clear()
+        activeFrameEntryIds.clear()
     }
 
     internal fun ownerCount(): Int = routeOwners.size

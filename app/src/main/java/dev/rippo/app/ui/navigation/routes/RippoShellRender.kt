@@ -262,7 +262,9 @@ internal fun RippoShellRender(
                     )
                 }
                 DisposableEffect(frame.generation) {
+                    onRouteFrameEntered(frame.generation)
                     onDispose {
+                        onRouteFrameDisposed(frame.generation)
                         if (frame.generation == predictiveBackTopEntryId) {
                             predictiveBackTopEntryId = -1
                             scope.launch {

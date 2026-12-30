@@ -220,8 +220,6 @@ internal fun rememberRippoShellState(
         container = container,
         repository = repository,
         preferences = preferences,
-        latestPrefsState = latestPrefsState,
-        scope = scope,
         onThemeChange = onThemeChange,
         onDensityChange = onDensityChange,
         onVisibleTabsChange = onVisibleTabsChange,
