@@ -1,0 +1,31 @@
+{
+  "ok": 1,
+  "_comment": "W5C-2：好友圈段为新增夹具，gid=10003 是待真机复验的占位值（真实 好友圈 gid 与 groupstimeline 返回须真机确认）；「热门频道」段模拟 fetch_hot=1 的污染，parseGroups 应整段过滤。",
+  "groups": [
+    {
+      "title": "System",
+      "group": [
+        { "gid": "10001", "title": "全部关注", "sysgroup": 1 },
+        { "gid": "10002", "title": "特别关注", "sysgroup": 2 }
+      ]
+    },
+    {
+      "title": "Custom",
+      "group": [
+        { "gid": "20001", "title": "技术圈", "sysgroup": 0 }
+      ]
+    },
+    {
+      "title": "关注",
+      "group": [
+        { "gid": "10003", "title": "好友圈", "sysgroup": 2 }
+      ]
+    },
+    {
+      "title": "热门频道",
+      "group": [
+        { "gid": "90001", "title": "热门超话", "sysgroup": 0 }
+      ]
+    }
+  ]
+}

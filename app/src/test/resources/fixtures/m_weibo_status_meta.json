@@ -1,0 +1,144 @@
+{
+  "ok": 1,
+  "data": {
+    "max_id": "5100005",
+    "statuses": [
+      {
+        "idstr": "5100001",
+        "mid": "5100001",
+        "mblogid": "Mw5aMeta01",
+        "created_at": "Sat Dec 27 10:05:00 +0800 2026",
+        "source": "<a href=\"https://m.weibo.cn\" rel=\"nofollow\">iPhone 16 Pro</a>",
+        "text": "置顶游记 #羊城打卡#",
+        "text_raw": "置顶游记 #羊城打卡#",
+        "region_name": "发布于 广东",
+        "edit_count": 3,
+        "edit_at": "2026-12-27 10:30",
+        "visible": {"type": 0},
+        "title": {"text": "置顶"},
+        "mblogtype": 0,
+        "tag_struct": "[{\"oid\":\"1022:100101:poi001\",\"tag_type\":2,\"name\":\"广州塔\",\"url\":\"https://m.weibo.cn/poi/poi001\"},{\"oid\":\"1022:100808:st001\",\"name\":\"羊城超话\"}]",
+        "user": {
+          "idstr": "4100001",
+          "screen_name": "MetaAuthor",
+          "remark": "老友",
+          "profile_image_url": "https://tvax1.sinaimg.cn/avatar_meta1.jpg",
+          "verified": true,
+          "verified_reason": "摄影博主",
+          "verified_type": 0,
+          "verified_type_ext": 1,
+          "mbrank": 6,
+          "mbtype": 12,
+          "svip": 1,
+          "vvip": 0,
+          "icon_list": [
+            {"type": "vip", "data": {"level": 6}}
+          ]
+        },
+        "reposts_count": 12,
+        "comments_count": 3,
+        "attitudes_count": 45
+      },
+      {
+        "idstr": "5100002",
+        "mid": "5100002",
+        "mblogid": "Mw5aMeta02",
+        "created_at": "Sat Dec 27 09:40:00 +0800 2026",
+        "source": "<a href=\"https://m.weibo.cn\" rel=\"nofollow\">Android Client</a>",
+        "text": "热门推荐 京城夜游",
+        "text_raw": "热门推荐 京城夜游",
+        "region_name": "IP属地：北京",
+        "mblogtype": 2,
+        "visible": {"type": 1},
+        "title": {"text": "热门"},
+        "tag_struct": [
+          {"oid": "1022:100101:poi002", "name": "什刹海", "url": "https://m.weibo.cn/poi/poi002"},
+          {"oid": "1022:100808:st002", "name": "京城超话"}
+        ],
+        "user": {
+          "idstr": "4100002",
+          "screen_name": "BeijingWalk",
+          "profile_image_url": "https://tvax1.sinaimg.cn/avatar_meta2.jpg",
+          "verified_type": 2
+        },
+        "reposts_count": 4,
+        "comments_count": 1,
+        "attitudes_count": 8
+      },
+      {
+        "idstr": "5100003",
+        "mid": "5100003",
+        "mblogid": "Mw5aMeta03",
+        "created_at": "Sat Dec 27 09:10:00 +0800 2026",
+        "source": "Web",
+        "text": "转发一条已删除的原博",
+        "text_raw": "转发一条已删除的原博",
+        "title": {"text": "好友赞过"},
+        "mblogtype": 0,
+        "user": {
+          "idstr": "4100003",
+          "screen_name": "RepostFan"
+        },
+        "retweeted_status": {
+          "idstr": "5100099",
+          "text": "原微博内容",
+          "deleted": "1",
+          "user": {
+            "idstr": "4100099",
+            "screen_name": "DeletedAuthor"
+          }
+        }
+      },
+      {
+        "idstr": "5100004",
+        "mid": "5100004",
+        "mblogid": "Mw5aMeta04",
+        "created_at": "Sat Dec 27 08:50:00 +0800 2026",
+        "source": "Web",
+        "text": "转发一条状态异常的原博",
+        "text_raw": "转发一条状态异常的原博",
+        "mblogtype": 0,
+        "user": {
+          "idstr": "4100004",
+          "screen_name": "StateWatcher",
+          "mbrank": 0,
+          "mbtype": 12,
+          "icon_list": [
+            {"type": "vip", "data": {"level": 5}}
+          ]
+        },
+        "retweeted_status": {
+          "idstr": "5100098",
+          "text": "状态异常的原博",
+          "state": 7,
+          "user": {
+            "idstr": "4100098",
+            "screen_name": "State7Author"
+          }
+        }
+      },
+      {
+        "idstr": "5100005",
+        "mid": "5100005",
+        "mblogid": "Mw5aMeta05",
+        "created_at": "Sat Dec 27 08:20:00 +0800 2026",
+        "source": "Web",
+        "text": "转发一条正常原博",
+        "text_raw": "转发一条正常原博",
+        "mblogtype": 0,
+        "user": {
+          "idstr": "4100005",
+          "screen_name": "Forwarder"
+        },
+        "retweeted_status": {
+          "idstr": "5100097",
+          "text": "可点开的原博",
+          "user": {
+            "idstr": "4100097",
+            "screen_name": "OriginAuthor"
+          }
+        }
+      }
+    ]
+  }
+}

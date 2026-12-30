@@ -1,0 +1,32 @@
+{
+  "ok": 1,
+  "has_more": true,
+  "max_id": "5002001",
+  "statuses": [
+    {
+      "idstr": "5002001",
+      "created_at": "Tue Dec 24 11:00:00 +0800 2026",
+      "source": "Web",
+      "text_raw": "Ajax timeline #Compose# post",
+      "text": "Ajax timeline <a href=\"#\">#Compose#</a> post",
+      "user": {
+        "idstr": "3001",
+        "screen_name": "AjaxAuthor",
+        "profile_image_url": "https://tvax1.sinaimg.cn/avatar_ajax.jpg"
+      },
+      "pic_ids": ["ajax_pic_1"],
+      "pic_infos": {
+        "ajax_pic_1": {
+          "type": "pic",
+          "thumbnail": { "url": "https://wx1.sinaimg.cn/thumbnail/ajax001.jpg", "width": 180, "height": 180 },
+          "bmiddle": { "url": "https://wx1.sinaimg.cn/bmiddle/ajax001.jpg", "width": 440, "height": 440 },
+          "original": { "url": "https://wx1.sinaimg.cn/orj360/ajax001.jpg", "width": 2048, "height": 2048 }
+        }
+      },
+      "reposts_count": 2,
+      "comments_count": 6,
+      "attitudes_count": 19,
+      "mblogtype": 0
+    }
+  ]
+}

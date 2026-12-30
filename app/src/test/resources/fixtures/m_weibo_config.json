@@ -1,0 +1,8 @@
+{
+  "ok": 1,
+  "data": {
+    "login": true,
+    "uid": "100001",
+    "st": "mock_xsrf_token_9988"
+  }
+}

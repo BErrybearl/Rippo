@@ -1,0 +1,21 @@
+{
+  "ok": 1,
+  "has_more": false,
+  "max_id": "0",
+  "statuses": [
+    {
+      "idstr": "5003001",
+      "created_at": "Tue Dec 24 12:00:00 +0800 2026",
+      "source": "HarmonyOS",
+      "text_raw": "Group timeline post from tech circle",
+      "user": {
+        "idstr": "4001",
+        "screen_name": "GroupMember"
+      },
+      "reposts_count": 1,
+      "comments_count": 2,
+      "attitudes_count": 8,
+      "mblogtype": 0
+    }
+  ]
+}

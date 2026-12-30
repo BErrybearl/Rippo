@@ -1,0 +1,107 @@
+{
+  "ok": 1,
+  "data": {
+    "statuses": [
+      {
+        "idstr": "5001001",
+        "created_at": "Tue Dec 24 10:15:00 +0800 2026",
+        "source": "<a href=\"https://weibo.com\" rel=\"nofollow\">Android Client</a>",
+        "text": "Morning walk #DailyNotes# &amp; coffee<br/>Check out this view!",
+        "user": {
+          "idstr": "2001",
+          "screen_name": "AlphaAuthor",
+          "profile_image_url": "https://tvax1.sinaimg.cn/crop.0.0.100.100.180/avatar_alpha.jpg",
+          "verified": true,
+          "verified_reason": "Tech Writer"
+        },
+        "reposts_count": 3,
+        "comments_count": 5,
+        "attitudes_count": 12,
+        "favorited": false,
+        "mblogtype": 0,
+        "isTop": 0,
+        "pics": [
+          {
+            "pid": "pic_norm_1",
+            "url": "https://wx1.sinaimg.cn/orj360/sample001.jpg",
+            "type": "pic",
+            "geo": { "width": 1080, "height": 1440 },
+            "large": { "url": "https://wx1.sinaimg.cn/large/sample001.jpg", "width": 1080, "height": 1440 }
+          },
+          {
+            "pid": "pic_gif_2",
+            "url": "https://wx2.sinaimg.cn/bmiddle/sample002.gif",
+            "type": "gif",
+            "geo": { "width": 480, "height": 360 }
+          },
+          {
+            "pid": "pic_live_3",
+            "url": "https://wx3.sinaimg.cn/orj360/sample003.jpg",
+            "type": "livephoto",
+            "fid": "fid_live_3",
+            "geo": { "width": 1200, "height": 1600 }
+          }
+        ],
+        "livephoto": [
+          {
+            "fid": "fid_live_3",
+            "video": "https://video.weibo.com/mock/live_sample003.mov"
+          }
+        ]
+      },
+      {
+        "idstr": "5001002",
+        "created_at": "Tue Dec 24 09:50:00 +0800 2026",
+        "source": "Rippo Web",
+        "text": "Promoted flash sale item!",
+        "user": {
+          "idstr": "2002",
+          "screen_name": "SponsorAccount"
+        },
+        "reposts_count": 0,
+        "comments_count": 0,
+        "attitudes_count": 1,
+        "mblogtype": 1,
+        "isTop": 0,
+        "ad_state": 1,
+        "promotion": { "type": "feed_ad" }
+      },
+      {
+        "idstr": "5001003",
+        "created_at": "Tue Dec 24 09:30:00 +0800 2026",
+        "source": "iPhone 16 Pro",
+        "text": "Great demo video!",
+        "user": {
+          "idstr": "2003",
+          "screen_name": "VideoCreator"
+        },
+        "reposts_count": 10,
+        "comments_count": 4,
+        "attitudes_count": 25,
+        "mblogtype": 0,
+        "retweeted_status": {
+          "idstr": "5000900",
+          "created_at": "Tue Dec 24 08:00:00 +0800 2026",
+          "source": "Weibo Video",
+          "text": "Original #Kotlin# talk",
+          "user": {
+            "idstr": "2004",
+            "screen_name": "KotlinConf"
+          },
+          "page_info": {
+            "type": "video",
+            "object_type": "video",
+            "object_id": "vid_900",
+            "page_title": "Kotlin Talk",
+            "page_pic": { "url": "https://wx4.sinaimg.cn/large/vid_cover.jpg" },
+            "media_info": {
+              "stream_url": "https://f.video.weibocdn.com/mock_sd.mp4",
+              "stream_url_hd": "https://f.video.weibocdn.com/mock_hd.mp4",
+              "duration": 125.0
+            }
+          }
+        }
+      }
+    ]
+  }
+}
