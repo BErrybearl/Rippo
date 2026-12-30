@@ -70,12 +70,15 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.designsystem.RippoScrollCollapseState
+import dev.rippo.app.core.designsystem.RippoShimmerListSkeleton
 import dev.rippo.app.core.designsystem.RippoTopBar
 import dev.rippo.app.core.icons.RippoIcons
 import dev.rippo.app.core.theme.DurationBarSettle
@@ -742,10 +745,17 @@ fun FeedScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
+                                .semantics { contentDescription = "正在加载" }
                                 .testTag("feed_loading"),
-                            contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator()
+                            RippoShimmerListSkeleton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
+                                rows = 6,
+                                showRank = false,
+                                showHeat = false,
+                            )
                         }
                     }
 

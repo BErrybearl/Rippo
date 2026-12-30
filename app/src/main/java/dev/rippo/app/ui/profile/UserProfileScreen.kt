@@ -2,6 +2,7 @@ package dev.rippo.app.ui.profile
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,8 +66,9 @@ import dev.rippo.app.core.designsystem.RippoAvatar
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
 import dev.rippo.app.core.designsystem.RippoEmptyErrorStateKind
 import dev.rippo.app.core.designsystem.RippoSectionGroup
+import dev.rippo.app.core.designsystem.RippoShimmerBlock
 import dev.rippo.app.core.designsystem.RippoTopBar
-import dev.rippo.app.core.designsystem.rippoNestedSurfaceColor
+import dev.rippo.app.core.designsystem.rememberRippoShimmerProgress
 import dev.rippo.app.core.icons.RippoIcons
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
 import dev.rippo.app.data.api.WeiboActionApi
@@ -75,6 +78,7 @@ import dev.rippo.app.domain.model.IpLocationPosition
 import dev.rippo.app.domain.model.RippoPost
 import dev.rippo.app.ui.components.PostCard
 import dev.rippo.app.ui.components.postCardVipBadge
+import dev.rippo.app.ui.components.postCardVipBadgeColors
 import dev.rippo.app.ui.navigation.rippoAvatarStyleFromName
 import dev.rippo.app.ui.viewmodel.UserProfileDataSource
 import dev.rippo.app.ui.viewmodel.UserProfileUiState
@@ -279,16 +283,16 @@ fun UserProfileScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 18.dp)
                             .testTag("user_profile_loading"),
-                        verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        CircularProgressIndicator(color = tokens.accent)
+                        UserProfileHeaderSkeleton()
                         Text(
                             text = "正在加载用户主页…",
                             style = MaterialTheme.typography.bodySmall,
                             color = tokens.textSecondary,
-                            modifier = Modifier.padding(top = 10.dp),
+                            modifier = Modifier.padding(top = 14.dp),
                         )
                     }
                 }
@@ -446,20 +450,12 @@ private fun UserProfileContent(
 
             state.posts.isEmpty() && (state.isPostsLoading || state.isLoading || state.isRefreshing) -> {
                 item(key = "posts_loading") {
-                    Box(
+                    UserProfilePostsSkeleton(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(72.dp)
-                            .padding(horizontal = 14.dp)
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
                             .testTag("user_profile_posts_loading"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            color = tokens.accent,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    )
                 }
             }
 
@@ -674,36 +670,34 @@ private fun UserProfileHeader(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = rippoNestedSurfaceColor(tokens.resolvedTheme, MaterialTheme.colorScheme),
+            // 统计块平铺在头卡内（顶部分隔线 + 无独立灰色圆角底），不再「画布 → 白卡 → 灰卡」三层嵌套。
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = tokens.hairline,
+            )
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("user_profile_stats"),
+                    .testTag("user_profile_stats")
+                    .padding(vertical = 2.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                ) {
-                    UserProfileStatCell(
-                        label = "微博",
-                        countText = profileStatCountText(profile.postsCount),
-                        tag = "user_profile_stat_posts",
-                    )
-                    UserProfileStatCell(
-                        label = "关注",
-                        countText = profileStatCountText(profile.followingCount),
-                        tag = "user_profile_stat_following",
-                        onClick = onFollowingClick,
-                    )
-                    UserProfileStatCell(
-                        label = "粉丝",
-                        countText = profileStatCountText(profile.followersCount),
-                        tag = "user_profile_stat_followers",
-                        onClick = onFollowersClick,
-                    )
-                }
+                UserProfileStatCell(
+                    label = "微博",
+                    countText = profileStatCountText(profile.postsCount),
+                    tag = "user_profile_stat_posts",
+                )
+                UserProfileStatCell(
+                    label = "关注",
+                    countText = profileStatCountText(profile.followingCount),
+                    tag = "user_profile_stat_following",
+                    onClick = onFollowingClick,
+                )
+                UserProfileStatCell(
+                    label = "粉丝",
+                    countText = profileStatCountText(profile.followersCount),
+                    tag = "user_profile_stat_followers",
+                    onClick = onFollowersClick,
+                )
             }
         }
     }
@@ -873,24 +867,130 @@ private fun UserProfileActionRow(
 
 @Composable
 private fun UserProfileVipBadge(label: String) {
-    val (bg, fg) = when (label) {
-        "VVIP" -> Color(0xFF2B2A28) to Color(0xFFE8C36A)
-        "SVIP" -> Color(0xFF8C1F1F) to Color.White
-        else -> Color(0xFFE0453A) to Color.White
-    }
+    val tokens = LocalRippoThemeTokens.current
+    // 全站唯一 VIP 胶囊配色：与 PostCard 共用 postCardVipBadgeColors（柔和底色 + 细描边，浅/深色随主题派生）。
+    val colors = postCardVipBadgeColors(label, tokens.isDark)
+    val shape = RoundedCornerShape(3.dp)
     Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Bold,
-        color = fg,
+        fontWeight = FontWeight.SemiBold,
+        color = colors.foreground,
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
-            .clip(RoundedCornerShape(3.dp))
-            .background(bg)
+            .clip(shape)
+            .background(colors.background)
+            .border(0.5.dp, colors.border, shape)
             .padding(horizontal = 4.dp, vertical = 1.dp)
             .testTag("user_profile_vip_badge"),
     )
+}
+
+/** 用户主页整页首帧加载的骨架：头像圆 + 标题/副标题行 + 简介两行 + 三列统计占位。 */
+@Composable
+private fun UserProfileHeaderSkeleton(modifier: Modifier = Modifier) {
+    val progress = rememberRippoShimmerProgress()
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RippoShimmerBlock(
+                modifier = Modifier.size(64.dp),
+                cornerRadius = 32.dp,
+                progress = progress,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                RippoShimmerBlock(
+                    modifier = Modifier
+                        .fillMaxWidth(0.52f)
+                        .height(18.dp),
+                    progress = progress,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                RippoShimmerBlock(
+                    modifier = Modifier
+                        .fillMaxWidth(0.34f)
+                        .height(12.dp),
+                    progress = progress,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        RippoShimmerBlock(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(12.dp),
+            progress = progress,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        RippoShimmerBlock(
+            modifier = Modifier
+                .fillMaxWidth(0.78f)
+                .height(12.dp),
+            progress = progress,
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            repeat(3) {
+                RippoShimmerBlock(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp),
+                    cornerRadius = 6.dp,
+                    progress = progress,
+                )
+            }
+        }
+    }
+}
+
+/** 用户主页微博列表加载中的骨架：两条「头像 + 三行文本」占位。 */
+@Composable
+private fun UserProfilePostsSkeleton(modifier: Modifier = Modifier) {
+    val progress = rememberRippoShimmerProgress()
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(2) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                RippoShimmerBlock(
+                    modifier = Modifier.size(34.dp),
+                    cornerRadius = 17.dp,
+                    progress = progress,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    RippoShimmerBlock(
+                        modifier = Modifier
+                            .fillMaxWidth(0.34f)
+                            .height(12.dp),
+                        progress = progress,
+                    )
+                    Spacer(modifier = Modifier.height(7.dp))
+                    RippoShimmerBlock(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(11.dp),
+                        progress = progress,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    RippoShimmerBlock(
+                        modifier = Modifier
+                            .fillMaxWidth(0.7f)
+                            .height(11.dp),
+                        progress = progress,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
