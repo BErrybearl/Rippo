@@ -140,7 +140,7 @@ class Wave6IntegrationWiringTest {
     fun rippoNavGraph_wiresWave6BAccountManagement() {
         val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
         val compactNav = nav.replace(Regex("\\s+"), " ")
-        val placeholder = mainSource("dev/rippo/app/ui/navigation/PlaceholderScreens.kt")
+        val placeholder = mainSource("dev/rippo/app/data/repo/datasource/ProfileDataSources.kt")
         val profile = mainSource("dev/rippo/app/ui/profile/ProfileScreen.kt")
 
         assertTrue(nav.contains("import dev.rippo.app.ui.settings.AccountSettingsScreen"))
@@ -207,7 +207,7 @@ class Wave6IntegrationWiringTest {
         val feed = mainSource("dev/rippo/app/ui/feed/FeedScreen.kt")
         val userProfile = mainSource("dev/rippo/app/ui/profile/UserProfileScreen.kt")
         val superTopic = mainSource("dev/rippo/app/ui/topic/SuperTopicFeedScreen.kt")
-        val placeholder = mainSource("dev/rippo/app/ui/navigation/PlaceholderScreens.kt")
+        val placeholder = mainSource("dev/rippo/app/ui/discover/DiscoverSearchResultsScreen.kt")
         val appearance = mainSource("dev/rippo/app/ui/settings/AppearanceSettingsScreen.kt")
 
         val navPasses = Regex(

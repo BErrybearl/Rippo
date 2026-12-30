@@ -96,7 +96,7 @@ class Wave6DWiringTest {
 
     @Test
     fun weiboComposePublisher_forwardsDualFlagsIntoActionApi() {
-        val placeholder = mainSource("dev/rippo/app/ui/navigation/PlaceholderScreens.kt")
+        val placeholder = mainSource("dev/rippo/app/data/repo/datasource/ComposeDataSources.kt")
         val start = placeholder.indexOf("class WeiboComposePublisher")
         val end = placeholder.indexOf("private suspend fun uploadSelectedImages", start)
         assertTrue("WeiboComposePublisher 段应存在", start > 0 && end > start)
