@@ -276,11 +276,11 @@ class V66BackNavigationFlashTest {
 
     @Test
     fun rippoNavGraph_keepsMainTabsPersistentAndClosesDrawerImmediatelyOnNavigate() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navigationSource()
         val compact = nav.replace(Regex("\\s+"), " ")
 
         assertTrue(compact.contains("val navTransition = updateTransition( targetState = navFrame,"))
-        assertTrue(compact.contains("saveableStateHolder.SaveableStateProvider(0) { RippoRouteBody(RippoRoute.MainTabs, 0) }"))
+        assertTrue(compact.contains("saveableStateHolder.SaveableStateProvider(0) { RippoRouteBody(RippoRoute.MainTabs, 0, env) }"))
         assertTrue(compact.contains("dragDismissUnderlay?.takeIf { it.route != RippoRoute.MainTabs }"))
         assertTrue(compact.contains("predictiveBackUnderlay?.takeIf { it.route != RippoRoute.MainTabs }"))
         assertTrue(compact.contains("if (baseStackEndIndex > 1 || activeImageViewerRoute != null) { Modifier.clearAndSetSemantics {} }"))
@@ -419,20 +419,24 @@ class V66BackNavigationFlashTest {
 
     @Test
     fun rippoNavGraph_hoistsUserProfileFollowListAndSuperTopicStatesByEntryId() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navigationSource()
         val compact = nav.replace(Regex("\\s+"), " ")
 
-        assertTrue(compact.contains("val userProfileRouteStates = remember { mutableMapOf<Int, UserProfileRouteState>() }"))
-        assertTrue(compact.contains("val followListRouteStates = remember { mutableMapOf<Int, FollowListRouteState>() }"))
-        assertTrue(compact.contains("val superTopicRouteStates = remember { mutableMapOf<Int, SuperTopicRouteState>() }"))
+        // R3-5：路由状态改由 RippoNavigatorState 持有，ViewModel 改由路由级 owner + viewModel() 持有；
+        // 按 entryId 缓存 UI 状态、pop 时清理 owner 与状态 map 的意图保持。
+        assertTrue(compact.contains("val userProfileRouteStates = mutableMapOf<Int, UserProfileRouteState>()"))
+        assertTrue(compact.contains("val followListRouteStates = mutableMapOf<Int, FollowListRouteState>()"))
+        assertTrue(compact.contains("val superTopicRouteStates = mutableMapOf<Int, SuperTopicRouteState>()"))
         assertTrue(compact.contains("userProfileRouteStates.remove(poppedEntryId)"))
         assertTrue(compact.contains("followListRouteStates.remove(poppedEntryId)"))
         assertTrue(compact.contains("superTopicRouteStates.remove(poppedEntryId)"))
-        assertTrue(compact.contains("externalViewModel = userProfileRouteState.viewModel,"))
+        assertTrue(compact.contains("routeOwners.remove(poppedEntryId)?.clear()"))
+        assertTrue(compact.contains("viewModelStoreOwner = routeViewModelOwner(routeEntryId)"))
+        assertTrue(compact.contains("externalViewModel = userProfileViewModel,"))
         assertTrue(compact.contains("externalListState = userProfileRouteState.listState,"))
-        assertTrue(compact.contains("externalViewModel = followListRouteState.viewModel,"))
+        assertTrue(compact.contains("externalViewModel = followListViewModel,"))
         assertTrue(compact.contains("externalListState = followListRouteState.listState,"))
-        assertTrue(compact.contains("externalViewModel = superTopicRouteState.viewModel,"))
+        assertTrue(compact.contains("externalViewModel = superTopicViewModel,"))
         assertTrue(compact.contains("externalListState = superTopicRouteState.listState,"))
     }
 
@@ -461,6 +465,25 @@ class V66BackNavigationFlashTest {
             dir = dir.parentFile ?: return@repeat
         }
         error("Cannot find $relativePath from ${System.getProperty("user.dir")}")
+    }
+
+    /** R3-5：导航实现拆分到 RippoRoute.kt / RippoNavigator.kt / routes 目录，校验时合并读取。 */
+    private fun navigationSource(): String {
+        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        repeat(6) {
+            val navRoot = File(dir, "app/src/main/java/dev/rippo/app/ui/navigation")
+            if (navRoot.isDirectory) {
+                val base = listOf("RippoNavGraph.kt", "RippoRoute.kt", "RippoNavigator.kt")
+                    .map { File(navRoot, it) }
+                val routes = File(navRoot, "routes")
+                    .listFiles { file -> file.isFile && file.extension == "kt" }
+                    .orEmpty()
+                    .sortedBy { it.name }
+                return (base + routes).joinToString("\n") { it.readText(Charsets.UTF_8) }
+            }
+            dir = dir.parentFile ?: return@repeat
+        }
+        error("Cannot find navigation sources from ${System.getProperty("user.dir")}")
     }
 }
 

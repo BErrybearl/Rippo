@@ -29,7 +29,9 @@ class P1WiringTest {
         )
 
         val compactNav = compact(nav)
-        val detailBranch = routeBlock(compactNav, "is RippoRoute.PostDetail ->")
+        // R3-5：路由分支内容已拆到 routes/AuthDetailRoutes.kt 的 PostDetailRouteBody，
+        // 改为在该函数块内核对（路由标记本身仍在 RippoRouteHost.kt 的 when 分支）。
+        val detailBranch = block(compactNav, "fun PostDetailRouteBody(", "@Composable")
         assertTrue(
             "PostDetail 渲染分支应把 route.targetCommentId 传入 PostDetailUiState",
             detailBranch.contains("targetCommentId = route.targetCommentId"),
@@ -73,7 +75,7 @@ class P1WiringTest {
     @Test
     fun messageCallbacks_passNotificationCommentIdIntoOpenPostById() {
         val nav = navSource()
-        val callbacks = block(nav, "fun buildMessageCallbacks(): MessageCallbacks", "@OptIn(ExperimentalMaterial3Api::class)")
+        val callbacks = block(nav, "fun buildMessageCallbacks(): MessageCallbacks", "\n}\n")
         assertEquals(
             "三条通知入口都应把 item.commentId（空串转 null）传给 openPostById",
             3,
@@ -165,7 +167,16 @@ class P1WiringTest {
 
     // ---- 源码读取与分块辅助 ----
 
-    private fun navSource(): String = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+    /** R3-5：导航实现拆分到 RippoRoute.kt / RippoNavigator.kt / routes 目录，校验时合并读取。 */
+    private fun navSource(): String {
+        val root = File(mainSourceDir(), "dev/rippo/app/ui/navigation")
+        val base = listOf("RippoNavGraph.kt", "RippoRoute.kt", "RippoNavigator.kt").map { File(root, it) }
+        val routes = File(root, "routes")
+            .listFiles { file -> file.isFile && file.extension == "kt" }
+            .orEmpty()
+            .sortedBy { it.name }
+        return (base + routes).joinToString("\n") { it.readText(Charsets.UTF_8) }
+    }
 
     private fun compact(source: String): String = source.replace(Regex("\\s+"), " ")
 

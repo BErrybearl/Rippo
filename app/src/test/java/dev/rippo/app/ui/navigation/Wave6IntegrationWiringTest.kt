@@ -101,7 +101,7 @@ class Wave6IntegrationWiringTest {
 
     @Test
     fun rippoNavGraph_wiresWave6AMotionAndDrawerInterop() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navSource()
         val compactNav = nav.replace(Regex("\\s+"), " ")
 
         assertFalse("旧固定 0.45f 路由遮罩常量必须删除", nav.contains("ROUTE_SCRIM_ALPHA"))
@@ -138,7 +138,7 @@ class Wave6IntegrationWiringTest {
 
     @Test
     fun rippoNavGraph_wiresWave6BAccountManagement() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navSource()
         val compactNav = nav.replace(Regex("\\s+"), " ")
         val placeholder = mainSource("dev/rippo/app/data/repo/datasource/ProfileDataSources.kt")
         val profile = mainSource("dev/rippo/app/ui/profile/ProfileScreen.kt")
@@ -203,7 +203,7 @@ class Wave6IntegrationWiringTest {
 
     @Test
     fun rippoNavGraph_wiresWave6CIpLocationPositionToAllCardChains() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navSource()
         val feed = mainSource("dev/rippo/app/ui/feed/FeedScreen.kt")
         val userProfile = mainSource("dev/rippo/app/ui/profile/UserProfileScreen.kt")
         val superTopic = mainSource("dev/rippo/app/ui/topic/SuperTopicFeedScreen.kt")
@@ -258,6 +258,17 @@ class Wave6IntegrationWiringTest {
 
     private fun mainSource(relativePath: String): String =
         File(mainSourceDir(), relativePath).readText(Charsets.UTF_8)
+
+    /** R3-5：导航实现拆分到 RippoRoute.kt / RippoNavigator.kt / routes 目录，校验时合并读取。 */
+    private fun navSource(): String {
+        val root = File(mainSourceDir(), "dev/rippo/app/ui/navigation")
+        val base = listOf("RippoNavGraph.kt", "RippoRoute.kt", "RippoNavigator.kt").map { File(root, it) }
+        val routes = File(root, "routes")
+            .listFiles { file -> file.isFile && file.extension == "kt" }
+            .orEmpty()
+            .sortedBy { it.name }
+        return (base + routes).joinToString("\n") { it.readText(Charsets.UTF_8) }
+    }
 
     private fun mainSourceDir(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
