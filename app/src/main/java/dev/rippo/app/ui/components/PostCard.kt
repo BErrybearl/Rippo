@@ -31,6 +31,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -726,6 +728,186 @@ private fun UiPost.toCardData(): PostCardData {
 )
 }
 
+/**
+ * PostCard 显示配置（R3-3 参数收敛）：只承载影响渲染的样式与状态开关，
+ * 每个字段的默认值都与旧 [PostCard] 平铺参数的默认值一致，不传即旧行为。
+ *
+ * [likedOverride] / [favoritedOverride] 是宿主的乐观赞/藏展示原语：非空时覆盖
+ * [RippoPost.isLiked] / [RippoPost.isFavorited] 的展示态（赞计数差值仍以 [RippoPost.isLiked]
+ * 为服务端基线计算），供 FeedScreen 等宿主在不重建 `post.copy(...)` 的前提下驱动乐观态，
+ * 配合 [PostCardActions.externallyControlledInteractions] = true 使用。
+ */
+@Immutable
+data class PostCardDisplayOptions(
+    val showAbsoluteTime: Boolean = false,
+    val showSourceTail: Boolean = true,
+    /** 是否已加入稍后再看（⋯ 菜单「加入/移出稍后再看」的文案开关）。 */
+    val isReadLater: Boolean = false,
+    /** 非空时覆盖赞的展示态；null 时取 [RippoPost.isLiked]。 */
+    val likedOverride: Boolean? = null,
+    /** 非空时覆盖收藏的展示态；null 时取 [RippoPost.isFavorited]。 */
+    val favoritedOverride: Boolean? = null,
+    // ---- W5E-2 微博样式进阶（全部默认 = 现状，不传则渲染与旧版完全一致） ----
+    /** 微博左侧保留空白空间：正文与媒体对齐昵称列（头像宽 + 8dp）。 */
+    val postLeftIndent: Boolean = false,
+    /** 微博名字加粗（SemiBold → Bold）。 */
+    val boldName: Boolean = false,
+    /** 微博名字跟随主题强调色。 */
+    val nameFollowsTheme: Boolean = false,
+    /** 同时显示备注和名字：`备注 (原名)`。 */
+    val showRemarkWithName: Boolean = false,
+    /** 使用卡片风格的分割线（内缩圆角细线，替代全宽默认分割线）。 */
+    val cardStyleDivider: Boolean = false,
+    /** 调整头像样式：圆形（默认）/ 圆角方形 / 隐藏头像。 */
+    val avatarStyle: RippoAvatarStyle = RippoAvatarStyle.CIRCLE,
+    // ---- W5D-2 / 阅读习惯 ----
+    /** true = 圆角卡片（带间距与细边框）；false = 紧凑平铺全宽面 + 分割线。 */
+    val postCardStyle: Boolean = true,
+    /** false 时隐藏卡片底部转评赞/收藏/更多操作条（属地/已编辑仍按 ipLocationPosition 显示）。 */
+    val showPostActionButtons: Boolean = true,
+    /** 操作条可见时是否同时显示收藏按钮（默认 true 与 RippoPreferencesState 及既有测试契约一致）。 */
+    val showPostFavoriteButton: Boolean = true,
+    /** false 时隐藏头像认证 V 标与昵称旁 VIP/SVIP/VVIP 胶囊。 */
+    val showPostNameIcons: Boolean = true,
+    /** true 时点赞仅支持长按触发，单击不切换赞态并提示防误触。 */
+    val likeByLongPress: Boolean = false,
+    /** 夜间图片适配护眼滤镜，透传至主帖与转发块 RippoMediaGrid。 */
+    val imageAdaptNightMode: Boolean = false,
+    /** 微博图片加载质量（AUTO/SAVER/HIGH/ORIGINAL），透传至主帖与转发块 RippoMediaGrid。 */
+    val imageLoadQuality: String = "AUTO",
+    /** 是否展示热门评论精简预览块。 */
+    val previewHotComments: Boolean = false,
+    /** 热门评论预览文案列表（最多渲染前 2 条非空项）。 */
+    val hotCommentPreviews: List<String> = emptyList(),
+    /** W6C IP 属地显示位置（默认头栏元信息列）。 */
+    val ipLocationPosition: IpLocationPosition = IpLocationPosition.HEADER_SUBLINE,
+    /** V6.4 显式正文字号（sp）；null 时跟随 LocalRippoDensity / LocalDensity。 */
+    val fontSizeSp: Float? = null,
+    /** V6.4 显式额外行距（sp/dp，0..10）；null 时跟随 LocalRippoDensity.bodyLineHeight。 */
+    val lineSpacingExtraSp: Float? = null,
+)
+
+/**
+ * PostCard 交互回调集合（R3-3 参数收敛）：字段与旧 [PostCard] 回调参数同名同型同默认值，
+ * 卡片内部仍以传入的 [RippoPost] 回调宿主，既有回调契约不变。
+ */
+@Stable
+data class PostCardActions(
+    val onPostClick: (RippoPost) -> Unit = {},
+    val onAuthorClick: ((RippoPost) -> Unit)? = null,
+    val onRetweetedPostClick: ((RippoPost) -> Unit)? = null,
+    val onMediaClick: ((List<RippoMedia>, Int) -> Unit)? = null,
+    val onPageCardClick: ((RippoPageCard) -> Unit)? = null,
+    val onMentionClick: ((String) -> Unit)? = null,
+    val onTopicClick: ((String) -> Unit)? = null,
+    val onLinkClick: ((String) -> Unit)? = null,
+    // 保留参数兼容既有调用；顶部 ⋯ 已移除，快捷操作统一由底部操作条菜单提供。
+    val onMoreClick: (RippoPost) -> Unit = {},
+    val onRepostClick: (RippoPost) -> Unit = {},
+    val onCommentClick: (RippoPost) -> Unit = {},
+    val onLikeClick: (RippoPost) -> Unit = {},
+    val onBookmarkClick: (RippoPost) -> Unit = {},
+    val onQuickBlockClick: ((RippoPost) -> Unit)? = null,
+    val onCopyClick: ((RippoPost) -> Unit)? = null,
+    /**
+     * true 时赞/藏展示态完全取传入 [RippoPost] 的 isLiked/isFavorited（可再被
+     * [PostCardDisplayOptions.likedOverride] / [PostCardDisplayOptions.favoritedOverride] 覆盖），
+     * 卡片不做本地乐观翻转；供 FeedScreen 等自行维护乐观态与失败回滚的宿主使用。默认 false 保持原行为。
+     */
+    val externallyControlledInteractions: Boolean = false,
+    /**
+     * isLongText 主帖的全文加载器：点击展开时按帖子 id 请求一次，成功后用返回全文替换正文并展开；
+     * 返回空白或抛错时保留摘要并展示可重试失败态。null 时保持旧的本地展开行为。
+     */
+    val onLoadLongText: (suspend (String) -> String)? = null,
+    /**
+     * V6.4：非空时，长微博卡片点击「…查看全文」直接跳转详情页自动展开，
+     * 不再在时间流内就地展开或重复请求全文。
+     */
+    val onOpenLongTextDetail: (() -> Unit)? = null,
+    /** 非空时 ⋯ 菜单出现「加入/移出稍后再看」项。 */
+    val onToggleReadLater: ((RippoPost) -> Unit)? = null,
+    /** 开启「点赞通过长按触发」时单击的自定义提示回调；null 时弹默认 Toast。 */
+    val onLikeLongPressHint: (() -> Unit)? = null,
+)
+
+/** 显示配置 → 卡片内部数据：与旧版「toCardData(...) + copy(样式项)」逐步等价。 */
+private fun RippoPost.toCardData(options: PostCardDisplayOptions): PostCardData {
+    val base = toCardData(options.showAbsoluteTime)
+    val withSource = if (options.showSourceTail) {
+        base
+    } else {
+        base.copy(source = "", retweeted = base.retweeted?.copy(source = ""))
+    }
+    return withSource.copy(
+        postLeftIndent = options.postLeftIndent,
+        boldName = options.boldName,
+        nameFollowsTheme = options.nameFollowsTheme,
+        showRemarkWithName = options.showRemarkWithName,
+        cardStyleDivider = options.cardStyleDivider,
+        avatarStyle = options.avatarStyle,
+        postCardStyle = options.postCardStyle,
+        showPostActionButtons = options.showPostActionButtons,
+        showPostFavoriteButton = options.showPostFavoriteButton,
+        showPostNameIcons = options.showPostNameIcons,
+        likeByLongPress = options.likeByLongPress,
+        imageAdaptNightMode = options.imageAdaptNightMode,
+        imageLoadQuality = options.imageLoadQuality,
+        previewHotComments = options.previewHotComments,
+        hotCommentPreviews = options.hotCommentPreviews,
+        ipLocationPosition = options.ipLocationPosition,
+        fontSizeSp = options.fontSizeSp,
+        lineSpacingExtraSp = options.lineSpacingExtraSp,
+    )
+}
+
+/**
+ * Share 级全信息卡片（分组参数版，R3-3）：显示配置与回调分组传入，取代 36 个平铺参数。
+ * 旧参数重载见下方同名函数，内部委托到本实现，两者渲染与回调完全一致。
+ */
+@Composable
+fun PostCard(
+    post: RippoPost,
+    displayOptions: PostCardDisplayOptions,
+    actions: PostCardActions,
+    modifier: Modifier = Modifier,
+) {
+    val data = remember(post, displayOptions) { post.toCardData(displayOptions) }
+    PostCardImpl(
+        data = data,
+        modifier = modifier,
+        onPostClick = { actions.onPostClick(post) },
+        onAuthorClick = actions.onAuthorClick?.let { handler -> { handler(post) } },
+        onRetweetedPostClick = actions.onRetweetedPostClick?.let { handler ->
+            { post.retweetedPost?.let(handler) }
+        },
+        onMediaClick = actions.onMediaClick,
+        onPageCardClick = actions.onPageCardClick,
+        onMentionClick = actions.onMentionClick,
+        onTopicClick = actions.onTopicClick,
+        onLinkClick = actions.onLinkClick,
+        onRepostClick = { actions.onRepostClick(post) },
+        onCommentClick = { actions.onCommentClick(post) },
+        onLikeClick = { actions.onLikeClick(post) },
+        onLikeLongPressHint = actions.onLikeLongPressHint,
+        onBookmarkClick = { actions.onBookmarkClick(post) },
+        onQuickBlockClick = actions.onQuickBlockClick?.let { handler -> { handler(post) } },
+        onCopyClick = actions.onCopyClick?.let { handler -> { handler(post) } },
+        externallyControlledInteractions = actions.externallyControlledInteractions,
+        onLoadLongText = actions.onLoadLongText,
+        onOpenLongTextDetail = actions.onOpenLongTextDetail,
+        isReadLater = displayOptions.isReadLater,
+        onToggleReadLater = actions.onToggleReadLater?.let { handler -> { handler(post) } },
+        likedOverride = displayOptions.likedOverride,
+        favoritedOverride = displayOptions.favoritedOverride,
+    )
+}
+
+/**
+ * Share 级全信息卡片（领域模型主路径）· 旧 36 参数兼容重载。
+ * 参数顺序与默认值保持不变（既有调用与测试不改也编译），内部组装
+ * [PostCardDisplayOptions] / [PostCardActions] 后委托给同名分组重载；新代码优先用分组重载。
+ */
 /** Share 级全信息卡片（领域模型主路径）。 */
 @Composable
 fun PostCard(
@@ -809,53 +991,54 @@ fun PostCard(
     /** V6.4 显式额外行距（sp/dp，0..10）；null 时跟随 LocalRippoDensity.bodyLineHeight。 */
     lineSpacingExtraSp: Float? = null,
 ) {
-    val data = post.toCardData(showAbsoluteTime).let { d ->
-        if (showSourceTail) d else d.copy(source = "", retweeted = d.retweeted?.copy(source = ""))
-    }.copy(
-        postLeftIndent = postLeftIndent,
-        boldName = boldName,
-        nameFollowsTheme = nameFollowsTheme,
-        showRemarkWithName = showRemarkWithName,
-        cardStyleDivider = cardStyleDivider,
-        avatarStyle = avatarStyle,
-        postCardStyle = postCardStyle,
-        showPostActionButtons = showPostActionButtons,
-        showPostFavoriteButton = showPostFavoriteButton,
-        showPostNameIcons = showPostNameIcons,
-        likeByLongPress = likeByLongPress,
-        imageAdaptNightMode = imageAdaptNightMode,
-        imageLoadQuality = imageLoadQuality,
-        previewHotComments = previewHotComments,
-        hotCommentPreviews = hotCommentPreviews,
-        ipLocationPosition = ipLocationPosition,
-        fontSizeSp = fontSizeSp,
-        lineSpacingExtraSp = lineSpacingExtraSp,
-    )
-    PostCardImpl(
-        data = data,
+    PostCard(
+        post = post,
+        displayOptions = PostCardDisplayOptions(
+            showAbsoluteTime = showAbsoluteTime,
+            showSourceTail = showSourceTail,
+            isReadLater = isReadLater,
+            postLeftIndent = postLeftIndent,
+            boldName = boldName,
+            nameFollowsTheme = nameFollowsTheme,
+            showRemarkWithName = showRemarkWithName,
+            cardStyleDivider = cardStyleDivider,
+            avatarStyle = avatarStyle,
+            postCardStyle = postCardStyle,
+            showPostActionButtons = showPostActionButtons,
+            showPostFavoriteButton = showPostFavoriteButton,
+            showPostNameIcons = showPostNameIcons,
+            likeByLongPress = likeByLongPress,
+            imageAdaptNightMode = imageAdaptNightMode,
+            imageLoadQuality = imageLoadQuality,
+            previewHotComments = previewHotComments,
+            hotCommentPreviews = hotCommentPreviews,
+            ipLocationPosition = ipLocationPosition,
+            fontSizeSp = fontSizeSp,
+            lineSpacingExtraSp = lineSpacingExtraSp,
+        ),
+        actions = PostCardActions(
+            onPostClick = onPostClick,
+            onAuthorClick = onAuthorClick,
+            onRetweetedPostClick = onRetweetedPostClick,
+            onMediaClick = onMediaClick,
+            onPageCardClick = onPageCardClick,
+            onMentionClick = onMentionClick,
+            onTopicClick = onTopicClick,
+            onLinkClick = onLinkClick,
+            onMoreClick = onMoreClick,
+            onRepostClick = onRepostClick,
+            onCommentClick = onCommentClick,
+            onLikeClick = onLikeClick,
+            onBookmarkClick = onBookmarkClick,
+            onQuickBlockClick = onQuickBlockClick,
+            onCopyClick = onCopyClick,
+            externallyControlledInteractions = externallyControlledInteractions,
+            onLoadLongText = onLoadLongText,
+            onOpenLongTextDetail = onOpenLongTextDetail,
+            onToggleReadLater = onToggleReadLater,
+            onLikeLongPressHint = onLikeLongPressHint,
+        ),
         modifier = modifier,
-        onPostClick = { onPostClick(post) },
-        onAuthorClick = onAuthorClick?.let { handler -> { handler(post) } },
-        onRetweetedPostClick = onRetweetedPostClick?.let { handler ->
-            { post.retweetedPost?.let(handler) }
-        },
-        onMediaClick = onMediaClick,
-        onPageCardClick = onPageCardClick,
-        onMentionClick = onMentionClick,
-        onTopicClick = onTopicClick,
-        onLinkClick = onLinkClick,
-        onRepostClick = { onRepostClick(post) },
-        onCommentClick = { onCommentClick(post) },
-        onLikeClick = { onLikeClick(post) },
-        onLikeLongPressHint = onLikeLongPressHint,
-        onBookmarkClick = { onBookmarkClick(post) },
-        onQuickBlockClick = onQuickBlockClick?.let { handler -> { handler(post) } },
-        onCopyClick = onCopyClick?.let { handler -> { handler(post) } },
-        externallyControlledInteractions = externallyControlledInteractions,
-        onLoadLongText = onLoadLongText,
-        onOpenLongTextDetail = onOpenLongTextDetail,
-        isReadLater = isReadLater,
-        onToggleReadLater = onToggleReadLater?.let { handler -> { handler(post) } },
     )
 }
 
@@ -986,6 +1169,10 @@ private fun PostCardImpl(
     onOpenLongTextDetail: (() -> Unit)?,
     isReadLater: Boolean,
     onToggleReadLater: (() -> Unit)?,
+    /** 非空时覆盖赞的展示态（宿主乐观态原语，不重建 [RippoPost]）。 */
+    likedOverride: Boolean? = null,
+    /** 非空时覆盖收藏的展示态（宿主乐观态原语，不重建 [RippoPost]）。 */
+    favoritedOverride: Boolean? = null,
 ) {
     val density = LocalRippoDensity.current
     val composeDensity = LocalDensity.current
@@ -1016,8 +1203,11 @@ private fun PostCardImpl(
     // 外部受控时（FeedScreen）由宿主单一维护乐观态与失败回滚，卡片不再本地翻转。
     var localLiked by remember(data.id, data.isLiked) { mutableStateOf(data.isLiked) }
     var localFavorited by remember(data.id, data.isFavorited) { mutableStateOf(data.isFavorited) }
-    val liked = if (externallyControlledInteractions) data.isLiked else localLiked
-    val favorited = if (externallyControlledInteractions) data.isFavorited else localFavorited
+    val controlledLiked = if (externallyControlledInteractions) data.isLiked else localLiked
+    val controlledFavorited = if (externallyControlledInteractions) data.isFavorited else localFavorited
+    // 宿主乐观覆盖优先（FeedScreen 不再每帧 post.copy(...)），否则沿用既有受控/本地态。
+    val liked = likedOverride ?: controlledLiked
+    val favorited = favoritedOverride ?: controlledFavorited
 
     fun copyPostText() {
         val custom = onCopyClick

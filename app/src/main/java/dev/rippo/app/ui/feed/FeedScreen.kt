@@ -65,7 +65,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -95,6 +98,8 @@ import dev.rippo.app.domain.model.RippoMedia
 import dev.rippo.app.domain.model.RippoPageCard
 import dev.rippo.app.domain.model.RippoPost
 import dev.rippo.app.ui.components.PostCard
+import dev.rippo.app.ui.components.PostCardActions
+import dev.rippo.app.ui.components.PostCardDisplayOptions
 import dev.rippo.app.ui.navigation.rippoAvatarStyleFromName
 import dev.rippo.app.ui.viewmodel.FeedUiState
 import dev.rippo.app.ui.viewmodel.FeedViewModel
@@ -381,6 +386,16 @@ fun FeedScreen(
     val context = LocalContext.current
     val likeInteractions = remember { InteractionAttemptTracker() }
     val favoriteInteractions = remember { InteractionAttemptTracker() }
+    // R3-3：头像样式字符串只在入参变化时解析一次，列表项复用同一结果（不再逐项逐帧解析）。
+    val resolvedAvatarStyle = remember(postAvatarStyle) { rippoAvatarStyleFromName(postAvatarStyle) }
+    // R3-3：折叠顶栏与下拉刷新的协作连接（见 FeedCollapseNestedScrollConnection 注释）。
+    val collapseNestedScroll: Modifier = remember(scrollState, listState) {
+        if (scrollState == null) {
+            Modifier
+        } else {
+            Modifier.nestedScroll(FeedCollapseNestedScrollConnection(scrollState, listState))
+        }
+    }
 
     fun clearInteractionOverrides() {
         likeOverrides.clear()
@@ -537,15 +552,10 @@ fun FeedScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // 折叠连接挂在根 Column：注意 Compose onPreScroll 父优先，顶栏折叠时下拉会先
-                // 展开顶/底栏再由 PullToRefreshBox 消费 overscroll；onPostScroll 由子到父回收余量。
-                .then(
-                    if (scrollState != null) {
-                        Modifier.nestedScroll(scrollState.nestedScrollConnection)
-                    } else {
-                        Modifier
-                    },
-                )
+                // 折叠连接挂在根 Column，但用 FeedCollapseNestedScrollConnection 包一层：
+                // Compose onPreScroll 是父优先，列表贴顶下拉时放行给内层 PullToRefreshBox 先出刷新圈；
+                // 列表滚动途中下拉仍先展开顶栏，抬手停滚后由 nearTop 吸附收尾。
+                .then(collapseNestedScroll)
                 .testTag("feed_screen"),
         ) {
             // 46dp 极简顶栏：左分组标题位 + 右搜索/发博；已登录不常驻登录，
@@ -867,87 +877,19 @@ fun FeedScreen(
                                         val basePost = item.post
                                         val likedNow = likeOverrides[basePost.id] ?: basePost.isLiked
                                         val favoriteNow = favoriteOverrides[basePost.id] ?: basePost.isFavorited
-                                        val likeDelta = when {
-                                            likedNow == basePost.isLiked -> 0
-                                            likedNow -> 1
-                                            else -> -1
-                                        }
-                                        PostCard(
-                                            post = basePost.copy(
-                                                isLiked = likedNow,
-                                                isFavorited = favoriteNow,
-                                                likesCount = (basePost.likesCount + likeDelta).coerceAtLeast(0),
-                                            ),
-                                            // FeedScreen 单一维护赞/藏乐观态与失败回滚，卡片不得再做本地翻转。
-                                            externallyControlledInteractions = true,
-                                            showSourceTail = showSourceTail,
+                                        // R3-3：赞/藏乐观态改由 DisplayOptions 覆盖原语表达，不再每帧 basePost.copy(...)。
+                                        val displayOptions = PostCardDisplayOptions(
                                             showAbsoluteTime = showAbsoluteTime,
-                                            onLoadLongText = onLoadLongText,
-                                            onOpenLongTextDetail = { onPostClick(basePost) },
-                                            onAuthorClick = onAuthorClick?.let { handler ->
-                                                { _: RippoPost -> handler(basePost) }
-                                            },
-                                            onMentionClick = onMentionClick,
-                                            onTopicClick = onTopicClick,
-                                            onLinkClick = onLinkClick,
-                                            onPostClick = { onPostClick(basePost) },
-                                            onLikeClick = {
-                                                val attempt = likeInteractions.begin(basePost.id, likedNow)
-                                                likeOverrides[basePost.id] = !likedNow
-                                                // 传点击前有效快照（含乐观覆盖），让 host 的 !post.isLiked 得到本次目标值
-                                                onLikeClick(basePost.copy(isLiked = likedNow)) { success ->
-                                                    val completion = likeInteractions.complete(
-                                                        id = basePost.id,
-                                                        attempt = attempt,
-                                                        success = success,
-                                                    )
-                                                    completion.state?.let { likeOverrides[basePost.id] = it }
-                                                    if (completion.showFailure) {
-                                                        Toast.makeText(
-                                                            context,
-                                                            FEED_LIKE_FAILED_MESSAGE,
-                                                            Toast.LENGTH_SHORT,
-                                                        ).show()
-                                                    }
-                                                }
-                                            },
-                                            onBookmarkClick = {
-                                                val attempt = favoriteInteractions.begin(basePost.id, favoriteNow)
-                                                favoriteOverrides[basePost.id] = !favoriteNow
-                                                onBookmarkClick(
-                                                    basePost.copy(isFavorited = favoriteNow)
-                                                ) { success ->
-                                                    val completion = favoriteInteractions.complete(
-                                                        id = basePost.id,
-                                                        attempt = attempt,
-                                                        success = success,
-                                                    )
-                                                    completion.state?.let { favoriteOverrides[basePost.id] = it }
-                                                    if (completion.showFailure) {
-                                                        Toast.makeText(
-                                                            context,
-                                                            FEED_FAVORITE_FAILED_MESSAGE,
-                                                            Toast.LENGTH_SHORT,
-                                                        ).show()
-                                                    }
-                                                }
-                                            },
-                                            onRepostClick = { onRepostClick(basePost) },
-                                            onCommentClick = { onCommentClick(basePost) },
-                                            onMediaClick = { mediaList, index ->
-                                                onMediaClick(basePost, mediaList, index)
-                                            },
-                                            onPageCardClick = { card -> onPageCardClick(basePost, card) },
-                                            onQuickBlockClick = { onQuickBlockClick(basePost) },
-                                            onRetweetedPostClick = onRetweetedPostClick,
+                                            showSourceTail = showSourceTail,
                                             isReadLater = basePost.id in readLaterIds,
-                                            onToggleReadLater = onToggleReadLater,
+                                            likedOverride = likeOverrides[basePost.id],
+                                            favoritedOverride = favoriteOverrides[basePost.id],
                                             postLeftIndent = postLeftIndent,
                                             boldName = postNameBold,
                                             nameFollowsTheme = postNameFollowsTheme,
                                             showRemarkWithName = showRemarkWithName,
                                             cardStyleDivider = cardStyleDivider,
-                                            avatarStyle = rippoAvatarStyleFromName(postAvatarStyle),
+                                            avatarStyle = resolvedAvatarStyle,
                                             postCardStyle = postCardStyle,
                                             showPostActionButtons = showPostActionButtons,
                                             showPostFavoriteButton = showPostFavoriteButton,
@@ -956,8 +898,75 @@ fun FeedScreen(
                                             imageAdaptNightMode = imageAdaptNightMode,
                                             imageLoadQuality = imageLoadQuality,
                                             previewHotComments = previewHotComments,
-                                            ipLocationPosition = ipLocationPosition,
                                             hotCommentPreviews = basePost.hotCommentPreviews,
+                                            ipLocationPosition = ipLocationPosition,
+                                        )
+                                        PostCard(
+                                            post = basePost,
+                                            displayOptions = displayOptions,
+                                            actions = PostCardActions(
+                                                // FeedScreen 单一维护赞/藏乐观态与失败回滚，卡片不得再做本地翻转。
+                                                externallyControlledInteractions = true,
+                                                onLoadLongText = onLoadLongText,
+                                                onOpenLongTextDetail = { onPostClick(basePost) },
+                                                onAuthorClick = onAuthorClick?.let { handler ->
+                                                    { _: RippoPost -> handler(basePost) }
+                                                },
+                                                onMentionClick = onMentionClick,
+                                                onTopicClick = onTopicClick,
+                                                onLinkClick = onLinkClick,
+                                                onPostClick = { onPostClick(basePost) },
+                                                onLikeClick = {
+                                                    val attempt = likeInteractions.begin(basePost.id, likedNow)
+                                                    likeOverrides[basePost.id] = !likedNow
+                                                    // 传点击前有效快照（含乐观覆盖），让 host 的 !post.isLiked 得到本次目标值
+                                                    onLikeClick(basePost.copy(isLiked = likedNow)) { success ->
+                                                        val completion = likeInteractions.complete(
+                                                            id = basePost.id,
+                                                            attempt = attempt,
+                                                            success = success,
+                                                        )
+                                                        completion.state?.let { likeOverrides[basePost.id] = it }
+                                                        if (completion.showFailure) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                FEED_LIKE_FAILED_MESSAGE,
+                                                                Toast.LENGTH_SHORT,
+                                                            ).show()
+                                                        }
+                                                    }
+                                                },
+                                                onBookmarkClick = {
+                                                    val attempt = favoriteInteractions.begin(basePost.id, favoriteNow)
+                                                    favoriteOverrides[basePost.id] = !favoriteNow
+                                                    onBookmarkClick(
+                                                        basePost.copy(isFavorited = favoriteNow)
+                                                    ) { success ->
+                                                        val completion = favoriteInteractions.complete(
+                                                            id = basePost.id,
+                                                            attempt = attempt,
+                                                            success = success,
+                                                        )
+                                                        completion.state?.let { favoriteOverrides[basePost.id] = it }
+                                                        if (completion.showFailure) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                FEED_FAVORITE_FAILED_MESSAGE,
+                                                                Toast.LENGTH_SHORT,
+                                                            ).show()
+                                                        }
+                                                    }
+                                                },
+                                                onRepostClick = { onRepostClick(basePost) },
+                                                onCommentClick = { onCommentClick(basePost) },
+                                                onMediaClick = { mediaList, index ->
+                                                    onMediaClick(basePost, mediaList, index)
+                                                },
+                                                onPageCardClick = { card -> onPageCardClick(basePost, card) },
+                                                onQuickBlockClick = { onQuickBlockClick(basePost) },
+                                                onRetweetedPostClick = onRetweetedPostClick,
+                                                onToggleReadLater = onToggleReadLater,
+                                            ),
                                         )
                                     }
 
@@ -1465,4 +1474,41 @@ private fun FeedHomeFab(
             },
         )
     }
+}
+
+/**
+ * R3-3：折叠顶栏与下拉刷新的嵌套滚动协作连接（挂在 FeedScreen 根 Column 的 nestedScroll 上）。
+ *
+ * Compose 嵌套滚动的 onPreScroll 是父优先：顶栏收起态下在列表顶部下拉时，原实现里
+ * RippoScrollCollapseState 会先吃掉最多 46dp 去展开顶栏，PullToRefreshBox 只拿到余量，
+ * 出现一次「先抽顶栏、再出刷新圈」的位移抢夺。
+ *
+ * 这里在「列表已贴顶 + 下拉（available.y > 0）」时直接放行下拉增量给内层 PullToRefreshBox，
+ * 让刷新圈立即出现；同时标记 nearTop 并推进滚动活动版本，抬手停滚 200ms 后由
+ * RippoScrollCollapseState 的停滚吸附把顶栏展开。列表滚动途中（未贴顶）的下拉与任何上滑折叠
+ * 仍原样委托给 RippoScrollCollapseState。
+ */
+internal class FeedCollapseNestedScrollConnection(
+    private val scrollState: RippoScrollCollapseState,
+    private val listState: LazyListState,
+) : NestedScrollConnection {
+
+    private fun isListAtTop(): Boolean =
+        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y > 0f && isListAtTop()) {
+            scrollState.nearTop = true
+            // available.y == 0 只推进 scrollActivityVersion（不产生位移），停滚后按 nearTop 吸附展开顶栏。
+            scrollState.nestedScrollConnection.onPreScroll(Offset.Zero, source)
+            return Offset.Zero
+        }
+        return scrollState.nestedScrollConnection.onPreScroll(available, source)
+    }
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = scrollState.nestedScrollConnection.onPostScroll(consumed, available, source)
 }

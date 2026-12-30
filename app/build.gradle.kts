@@ -86,6 +86,13 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// R3-3：把领域模型（RippoPost / RippoUser / RippoComment / RippoMedia / RippoPageCard）
+// 声明为稳定类型，供 Compose 编译器做跳过与记忆化推断（与 RippoModels.kt 的 @Immutable 对齐）。
+composeCompiler {
+    // Kotlin 2.5 的 composeCompiler DSL 接受 RegularFile（layout.projectDirectory 相对 app/ 模块解析）。
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_compiler_config.conf"))
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
