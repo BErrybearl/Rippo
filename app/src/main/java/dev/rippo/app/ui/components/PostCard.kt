@@ -2234,60 +2234,6 @@ private fun PostCardActionBar(
     }
 }
 
-/** 菜单「复制文本」图标：沿用 RippoIcons 的 24dp 单线规格（RippoIcons 尚未收录复制/链接/ID）。 */
-internal val PostMenuCopyIcon: ImageVector by lazy {
-    bannerIcon("PostMenuCopy") {
-        bannerStroke(1.8f) {
-            moveTo(9f, 9f)
-            horizontalLineTo(20f)
-            verticalLineTo(20f)
-            horizontalLineTo(9f)
-            close()
-            moveTo(15f, 9f)
-            verticalLineTo(5.5f)
-            horizontalLineTo(5.5f)
-            verticalLineTo(15f)
-            horizontalLineTo(9f)
-        }
-    }
-}
-
-/** 菜单「复制微博链接」图标。 */
-internal val PostMenuLinkIcon: ImageVector by lazy {
-    bannerIcon("PostMenuLink") {
-        bannerStroke(1.8f) {
-            moveTo(10.2f, 13.8f)
-            curveTo(11.4f, 15f, 13.3f, 15f, 14.5f, 13.8f)
-            lineTo(18f, 10.3f)
-            curveTo(19.3f, 9f, 19.3f, 6.9f, 18f, 5.6f)
-            curveTo(16.7f, 4.3f, 14.6f, 4.3f, 13.3f, 5.6f)
-            lineTo(11.7f, 7.2f)
-            moveTo(13.8f, 10.2f)
-            curveTo(12.6f, 9f, 10.7f, 9f, 9.5f, 10.2f)
-            lineTo(6f, 13.7f)
-            curveTo(4.7f, 15f, 4.7f, 17.1f, 6f, 18.4f)
-            curveTo(7.3f, 19.7f, 9.4f, 19.7f, 10.7f, 18.4f)
-            lineTo(12.3f, 16.8f)
-        }
-    }
-}
-
-/** 菜单「复制微博 ID」图标（# 井号）。 */
-internal val PostMenuIdIcon: ImageVector by lazy {
-    bannerIcon("PostMenuId") {
-        bannerStroke(1.8f) {
-            moveTo(9.5f, 4f)
-            lineTo(7.5f, 20f)
-            moveTo(16.5f, 4f)
-            lineTo(14.5f, 20f)
-            moveTo(4.5f, 9f)
-            horizontalLineTo(19.5f)
-            moveTo(4f, 15f)
-            horizontalLineTo(19f)
-        }
-    }
-}
-
 @Composable
 private fun PostCardOverflowMenu(
     data: PostCardData,
@@ -2330,7 +2276,7 @@ private fun PostCardOverflowMenu(
             text = { Text("复制文本") },
             leadingIcon = {
                 Icon(
-                    imageVector = PostMenuCopyIcon,
+                    imageVector = RippoIcons.Copy,
                     contentDescription = null,
                     tint = tokens.textSecondary,
                     modifier = Modifier
@@ -2348,7 +2294,7 @@ private fun PostCardOverflowMenu(
             text = { Text("复制微博链接") },
             leadingIcon = {
                 Icon(
-                    imageVector = PostMenuLinkIcon,
+                    imageVector = RippoIcons.Link,
                     contentDescription = null,
                     tint = tokens.textSecondary,
                     modifier = Modifier
@@ -2366,7 +2312,7 @@ private fun PostCardOverflowMenu(
             text = { Text("复制微博 ID") },
             leadingIcon = {
                 Icon(
-                    imageVector = PostMenuIdIcon,
+                    imageVector = RippoIcons.Hash,
                     contentDescription = null,
                     tint = tokens.textSecondary,
                     modifier = Modifier

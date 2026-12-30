@@ -131,8 +131,6 @@ import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_FONT_SIZE
 import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_HORIZONTAL_PADDING
 import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_MAX_HEIGHT
 import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_VERTICAL_PADDING
-import dev.rippo.app.ui.components.PostMenuIdIcon
-import dev.rippo.app.ui.components.PostMenuLinkIcon
 import dev.rippo.app.ui.components.postCardIsVerified
 import dev.rippo.app.ui.components.postCardMetaLine
 import dev.rippo.app.ui.components.postCardRegionLabel
@@ -836,7 +834,7 @@ fun PostDetailScreen(
                                 text = { Text("复制微博链接") },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = PostMenuLinkIcon,
+                                        imageVector = RippoIcons.Link,
                                         contentDescription = null,
                                         tint = tokens.textSecondary,
                                         modifier = Modifier
@@ -854,7 +852,7 @@ fun PostDetailScreen(
                                 text = { Text("复制微博 ID") },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = PostMenuIdIcon,
+                                        imageVector = RippoIcons.Hash,
                                         contentDescription = null,
                                         tint = tokens.textSecondary,
                                         modifier = Modifier
