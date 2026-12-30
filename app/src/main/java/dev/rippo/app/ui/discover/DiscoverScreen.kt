@@ -103,7 +103,8 @@ data class DiscoverUiState(
     val searchQuery: String = "",
     val selectedTab: DiscoverTab = DiscoverTab.HOT_SEARCH,
     val hotSearches: List<HotSearchItem> = emptyList(),
-    val hidePromoted: Boolean = false,
+    /** 纯净默认：默认隐藏带「荐」的商业推广热搜，用户仍可从榜单底部恢复显示。 */
+    val hidePromoted: Boolean = true,
     val hideHotSearch: Boolean = false,
     val superTopics: List<SuperTopicItem> = emptyList(),
     val isRefreshing: Boolean = false,
@@ -180,8 +181,9 @@ private fun formatOneDecimal(value: Double): String {
 }
 
 /**
- * 发现页：统一 RippoTopBar（「发现」）+ 38dp 全圆 inset 胶囊搜索栏 + 38dp 标签行（MD3 FilterChip「去推广」）
- * + 热搜榜/超话列表。所有卡片色走主题 token，AMOLED 下不出现灰底或 M3 紫。
+ * 发现页：统一 RippoTopBar（「发现」）+ 38dp 全圆 inset 胶囊搜索栏 + 38dp 标签行
+ * + 热搜榜/超话列表。推广热搜默认隐藏，「去推广」胶囊仅在关闭过滤时出现，
+ * 被隐藏的推广条目改由榜单底部的低调恢复入口重新显示。所有卡片色走主题 token，AMOLED 下不出现灰底或 M3 紫。
  * 支持下拉刷新（PullToRefreshBox）与底栏激活重击回顶（scrollToTopTrigger）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -387,6 +389,20 @@ fun DiscoverScreen(
                                     HorizontalDivider(
                                         thickness = 0.5.dp,
                                         color = tokens.hairline
+                                    )
+                                }
+                            }
+                            // 默认隐藏推广后，恢复入口收进榜单底部（避免右上角营销感「去推广」按钮）。
+                            // 生产态 ViewModel 会先过滤掉推广项，state.hotSearches 里没有可数项，
+                            // 因此不能以「计数 > 0」作为渲染前提，否则真机永远无法恢复显示。
+                            if (!showHotSkeleton && !state.isLoading &&
+                                errorMessage.isNullOrBlank() && state.hidePromoted
+                            ) {
+                                val hiddenPromotedCount = state.hotSearches.count { it.isPromoted }
+                                item(key = "discover_promoted_hidden_entry") {
+                                    DiscoverPromotedHiddenEntry(
+                                        hiddenCount = hiddenPromotedCount,
+                                        onShowPromoted = { callbacks.onToggleHidePromoted(false) },
                                     )
                                 }
                             }
@@ -749,13 +765,50 @@ private fun DiscoverTabRow(
             }
             Spacer(modifier = Modifier.width(4.dp))
         }
-        if (!hideHotBlock && selectedTab == DiscoverTab.HOT_SEARCH) {
+        // 默认隐藏推广时收起「去推广」胶囊；仅当过滤关闭时显示，作为重新开启过滤的入口。
+        if (!hideHotBlock && !hidePromoted && selectedTab == DiscoverTab.HOT_SEARCH) {
             Spacer(modifier = Modifier.weight(1f))
             HidePromotedCapsule(
                 checked = hidePromoted,
                 onToggle = onToggleHidePromoted
             )
         }
+    }
+}
+
+@Composable
+private fun DiscoverPromotedHiddenEntry(
+    hiddenCount: Int,
+    onShowPromoted: () -> Unit,
+) {
+    val tokens = LocalRippoThemeTokens.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("discover_show_promoted_entry")
+            .clickable(onClick = onShowPromoted)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = if (hiddenCount > 0) {
+                "已隐藏 $hiddenCount 条推广热搜"
+            } else {
+                "已隐藏推广热搜"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = tokens.textTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "显示推广",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = tokens.accent,
+            maxLines = 1,
+        )
     }
 }
 

@@ -23,6 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -46,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import dev.rippo.app.core.designsystem.RippoAvatar
 import dev.rippo.app.core.icons.RippoIcons
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
+import dev.rippo.app.core.theme.RippoThemeTokens
 import dev.rippo.app.ui.profile.AccountSummary
 import dev.rippo.app.ui.viewmodel.filterRealAccounts
 
@@ -96,13 +100,49 @@ internal val DRAWER_MENU_ENTRY_BY_ID: Map<String, DrawerMenuEntry> =
 private val DRAWER_MENU_HIDEABLE_IDS: Set<String> =
     DrawerMenuEntry.entries.filterNot { it.locked }.map { it.id }.toSet()
 
-/** 把持久化的顺序收敛成含全部 13 项的完整顺序：未知 id 丢弃，缺失项按默认顺序补在末尾。 */
+/** 底部系统组（主题风格 / 夜间模式 / 设置）：业务入口与系统设置的分组边界。 */
+internal val DRAWER_SYSTEM_GROUP_IDS: Set<String> = setOf(
+    DrawerMenuEntry.THEME_STYLE.id,
+    DrawerMenuEntry.NIGHT_MODE.id,
+    DrawerMenuEntry.SETTINGS.id,
+)
+
+/**
+ * 抽屉夜间模式 Switch 的 V4 主题色（与设置页 SettingsToggleRow 同一套映射）：
+ * 选中轨道跟随强调色，关闭态用中性 surfaceHigh / outline，避免裸 M3 默认紫。
+ */
+@Composable
+internal fun drawerNightSwitchColors(tokens: RippoThemeTokens): SwitchColors {
+    val checkedThumb = if (tokens.isDark) Color(0xFF0B1526) else Color.White
+    return SwitchDefaults.colors(
+        checkedThumbColor = checkedThumb,
+        checkedTrackColor = tokens.accent,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = tokens.textSecondary,
+        uncheckedTrackColor = tokens.surfaceHigh,
+        uncheckedBorderColor = tokens.outline,
+    )
+}
+
+/**
+ * 把持久化的顺序收敛成含全部 13 项的完整顺序：未知 id 丢弃。
+ * 老用户 DataStore 里缺失的新增业务项（如「访客记录」）必须补在底部系统组之前，
+ * 避免每加一个功能就把「设置」往上顶；缺失的系统项仍按默认顺序收在末尾。
+ */
 fun drawerMenuEntriesInOrder(order: List<String>): List<DrawerMenuEntry> {
     val ordered = order.mapNotNull { DRAWER_MENU_ENTRY_BY_ID[it.trim()] }.distinct()
-    return if (ordered.size == DrawerMenuEntry.entries.size) {
-        ordered
-    } else {
-        ordered + DrawerMenuEntry.entries.filterNot { it in ordered }
+    if (ordered.size == DrawerMenuEntry.entries.size) return ordered
+    val missingBusiness = DrawerMenuEntry.entries.filter {
+        it !in ordered && it.id !in DRAWER_SYSTEM_GROUP_IDS
+    }
+    val missingSystem = DrawerMenuEntry.entries.filter {
+        it !in ordered && it.id in DRAWER_SYSTEM_GROUP_IDS
+    }
+    val firstSystemIndex = ordered.indexOfFirst { it.id in DRAWER_SYSTEM_GROUP_IDS }
+    val insertionIndex = if (firstSystemIndex >= 0) firstSystemIndex else ordered.size
+    return ordered.toMutableList().apply {
+        addAll(insertionIndex, missingBusiness)
+        addAll(missingSystem)
     }
 }
 
@@ -431,7 +471,20 @@ fun MainDrawerContent(
                     .verticalScroll(drawerScrollState)
                     .padding(vertical = 8.dp)
             ) {
-                visibleMenuEntries.forEach { entry ->
+                val firstSystemEntryIndex = visibleMenuEntries.indexOfFirst {
+                    it.id in DRAWER_SYSTEM_GROUP_IDS
+                }
+                visibleMenuEntries.forEachIndexed { index, entry ->
+                    if (index == firstSystemEntryIndex && index > 0) {
+                        // 业务入口与底部系统组之间用 0.5dp 细线分隔，明确「设置」锚底。
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = tokens.hairline,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .testTag("drawer_system_group_divider"),
+                        )
+                    }
                     key(entry.id) {
                         DrawerMenuRow(
                             entry = entry,
@@ -544,6 +597,7 @@ private fun DrawerMenuRow(
             Switch(
                 checked = nightModeChecked,
                 onCheckedChange = callbacks.onNightModeChange,
+                colors = drawerNightSwitchColors(tokens),
                 modifier = Modifier.testTag("drawer_night_mode_switch"),
             )
         }

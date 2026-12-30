@@ -52,6 +52,8 @@ import dev.rippo.app.core.icons.RippoIcons
 import dev.rippo.app.core.theme.RIPPO_DEFAULT_LINE_HEIGHT_MULTIPLIER
 import dev.rippo.app.core.theme.RippoTheme
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
+import dev.rippo.app.core.theme.RippoAccentPalette
+import dev.rippo.app.core.theme.rippoAccentPaletteByName
 import dev.rippo.app.domain.model.DensityMode
 import dev.rippo.app.domain.model.IpLocationPosition
 import dev.rippo.app.domain.model.RippoPost
@@ -412,6 +414,10 @@ fun AppearanceSettingsScreen(
     }
 }
 
+/** 预览强调色解析：取用户持久化的强调色板 id；未知/空值安全回退默认色板。 */
+internal fun appearancePreviewAccentPalette(preferences: RippoPreferencesState): RippoAccentPalette =
+    rippoAccentPaletteByName(preferences.themeAccentPalette)
+
 /**
  * 顶部固定实时预览：用与真实信息流同一套 [RippoTheme] 与 [PostCard] 渲染。
  * 先还原系统原始 fontScale 再套 [RippoTheme]，避免预览字号被二次放大。
@@ -435,6 +441,8 @@ private fun AppearanceLivePreview(
             densityMode = preferences.densityMode.toUiDensityMode(),
             fontScale = preferences.fontScale,
             lineHeightMultiplier = preferences.lineHeightMultiplier,
+            // 与主界面同源：显式透传强调色板，预览不再固定回退成默认蓝。
+            accentPalette = appearancePreviewAccentPalette(preferences),
         ) {
             Column(modifier = modifier) {
                 PostCard(

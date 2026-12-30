@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -109,6 +112,7 @@ import dev.rippo.app.core.richtext.WeiboEmoticonRegistry
 import dev.rippo.app.core.richtext.WeiboRichTextParser
 import dev.rippo.app.core.richtext.buildWeiboInlineEmoticonContent
 import dev.rippo.app.core.theme.RippoThemeTokens
+import dev.rippo.app.core.theme.LocalRippoAccentTokens
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
 import dev.rippo.app.data.api.OnlineFailureKind
 import dev.rippo.app.domain.model.CommentSort
@@ -2629,17 +2633,57 @@ private fun QuickCommentBar(
                 }
                 if (showComposeActions) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "同时转发",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (alsoRepost) tokens.accent else tokens.textSecondary,
-                        maxLines = 1,
+                    // 可点性：轻量切换胶囊 + 小圆选框，选中态用 accentSoft 底 / accent 字。
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .testTag("detail_also_repost_toggle")
-                            .clickable(onClick = onToggleAlsoRepost)
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
+                            .height(30.dp)
+                            .clip(CircleShape)
+                            .background(if (alsoRepost) tokens.accentSoft else Color.Transparent)
+                            .border(
+                                width = 0.5.dp,
+                                color = if (alsoRepost) Color.Transparent else tokens.hairline,
+                                shape = CircleShape,
+                            )
+                            .toggleable(
+                                value = alsoRepost,
+                                role = Role.Checkbox,
+                                onValueChange = { onToggleAlsoRepost() },
+                            )
+                            .padding(horizontal = 10.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(if (alsoRepost) tokens.accent else Color.Transparent)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (alsoRepost) tokens.accent else tokens.outline,
+                                    shape = CircleShape,
+                                )
+                                .testTag("detail_also_repost_checkbox"),
+                        ) {
+                            if (alsoRepost) {
+                                Icon(
+                                    imageVector = RippoIcons.Check,
+                                    contentDescription = null,
+                                    tint = LocalRippoAccentTokens.current.onAccent,
+                                    modifier = Modifier.size(10.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "同时转发",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (alsoRepost) tokens.accent else tokens.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
                             .testTag("detail_quick_comment_send")

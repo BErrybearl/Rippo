@@ -88,7 +88,9 @@ class DiscoverScreenTest {
         composeRule.onNodeWithTag("discover_search_submit").performClick()
         assertEquals("Rippo", submittedQuery)
 
-        // 2. 开启隐藏推广热搜后，推广条目消失
+        // 2. 默认即隐藏推广热搜；从榜单底部恢复入口显示后再用「去推广」重新隐藏
+        composeRule.onNodeWithText("商业推广词条").assertDoesNotExist()
+        composeRule.onNodeWithTag("discover_show_promoted_entry").performClick()
         composeRule.onNodeWithText("商业推广词条").assertIsDisplayed()
         composeRule.onNodeWithTag("discover_hide_promoted_switch").performClick()
         composeRule.onNodeWithText("商业推广词条").assertDoesNotExist()
@@ -119,14 +121,14 @@ class DiscoverScreenTest {
             }
         }
 
-        // V4：统一 38dp 胶囊搜索栏（与消息页一致）+ 38dp 标签行内嵌「去推广」胶囊，不再有整行开关。
+        // V4：统一 38dp 胶囊搜索栏（与消息页一致）+ 38dp 标签行；「去推广」胶囊默认收起，不再有整行开关。
         composeRule.onNodeWithTag("discover_pull_to_refresh").assertIsDisplayed()
         composeRule.onNodeWithTag("discover_top_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("discover_search_bar").assertHeightIsEqualTo(38.dp)
         composeRule.onNodeWithTag("discover_search_pill").assertHeightIsEqualTo(38.dp)
         composeRule.onNodeWithTag("discover_tab_row").assertHeightIsEqualTo(38.dp)
-        composeRule.onNodeWithTag("discover_hide_promoted_switch").assertIsDisplayed()
-        composeRule.onNodeWithText("去推广").assertIsDisplayed()
+        composeRule.onNodeWithTag("discover_hide_promoted_switch").assertDoesNotExist()
+        composeRule.onNodeWithText("去推广").assertDoesNotExist()
 
         // 原始热度统一收敛为易读数字，热/新/爆/沸挂彩色圆角小标签。
         composeRule.onNodeWithText("221.7万").assertIsDisplayed()
