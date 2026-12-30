@@ -175,7 +175,9 @@ class P1WiringTest {
             .listFiles { file -> file.isFile && file.extension == "kt" }
             .orEmpty()
             .sortedBy { it.name }
-        return (base + routes).joinToString("\n") { it.readText(Charsets.UTF_8) }
+        return (base + routes).joinToString("\n") {
+            it.readText(Charsets.UTF_8).replace("\r\n", "\n")
+        }
     }
 
     private fun compact(source: String): String = source.replace(Regex("\\s+"), " ")
