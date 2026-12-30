@@ -1,6 +1,12 @@
 package dev.rippo.app.ui.feed
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -28,6 +35,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +78,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.designsystem.RippoScrollCollapseState
 import dev.rippo.app.core.designsystem.RippoTopBar
 import dev.rippo.app.core.icons.RippoIcons
+import dev.rippo.app.core.theme.DurationBarSettle
+import dev.rippo.app.core.theme.EaseChromeEnter
+import dev.rippo.app.core.theme.EaseChromeExit
+import dev.rippo.app.core.theme.LocalRippoAccentTokens
 import dev.rippo.app.core.theme.LocalRippoDensity
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
 import dev.rippo.app.data.repo.FeedRepository as DomainFeedRepository
@@ -487,6 +499,37 @@ fun FeedScreen(
         }
     }
 
+    // COMPOSE 发博 FAB 随列表滚动显隐：向下滚自动隐藏，上滑 / 回到顶部 / 滚到底停住时重现；
+    // REFRESH / TOP 模式保持常驻，避免「回顶」按钮在用户最需要它时消失。
+    val isComposeFabMode = homeFabMode.equals("COMPOSE", ignoreCase = true)
+    var composeFabVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(listState, isComposeFabMode) {
+        composeFabVisible = true
+        if (!isComposeFabMode) return@LaunchedEffect
+        var previousIndex = listState.firstVisibleItemIndex
+        var previousOffset = listState.firstVisibleItemScrollOffset
+        snapshotFlow {
+            Triple(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                listState.canScrollForward,
+            )
+        }.collect { (index, offset, canScrollForward) ->
+            val scrolledDown = index > previousIndex ||
+                (index == previousIndex && offset > previousOffset)
+            val scrolledUp = index < previousIndex ||
+                (index == previousIndex && offset < previousOffset)
+            composeFabVisible = when {
+                (index == 0 && offset == 0) || !canScrollForward -> true
+                scrolledDown -> false
+                scrolledUp -> true
+                else -> composeFabVisible
+            }
+            previousIndex = index
+            previousOffset = offset
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -527,7 +570,10 @@ fun FeedScreen(
                         if (showGroupSwitcher) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    // wrapContentWidth + fill=false：标题与 ▼ 紧贴成一体热区，
+                                    // 不再把 ▼ 顶到搜索按钮旁；标题过长时仍由 maxLines+Ellipsis 截断。
+                                    .wrapContentWidth()
+                                    .heightIn(min = 48.dp)
                                     .clickable(
                                         onClickLabel = "切换分组",
                                         role = Role.Button,
@@ -543,7 +589,7 @@ fun FeedScreen(
                                     color = LocalContentColor.current,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Icon(
                                     imageVector = RippoIcons.ChevronDown,
@@ -964,19 +1010,37 @@ fun FeedScreen(
                 }
             }
         }
-        FeedHomeFab(
-            mode = homeFabMode,
-            onComposeClick = onComposeClick,
-            onRefresh = onRefresh,
-            onScrollToTop = { fabScrollScope.launch { listState.animateScrollToItem(0) } },
-            modifier = Modifier
-                .align(if (fabLeft) Alignment.BottomStart else Alignment.BottomEnd)
-                .padding(16.dp),
-        )
+        if (isHomeFabVisible(homeFabMode)) {
+            AnimatedVisibility(
+                visible = !isComposeFabMode || composeFabVisible,
+                enter = fadeIn(
+                    animationSpec = tween(durationMillis = DurationBarSettle, easing = EaseChromeEnter),
+                ) + scaleIn(
+                    initialScale = 0.85f,
+                    animationSpec = tween(durationMillis = DurationBarSettle, easing = EaseChromeEnter),
+                ),
+                exit = fadeOut(
+                    animationSpec = tween(durationMillis = DurationBarSettle, easing = EaseChromeExit),
+                ) + scaleOut(
+                    targetScale = 0.85f,
+                    animationSpec = tween(durationMillis = DurationBarSettle, easing = EaseChromeExit),
+                ),
+                modifier = Modifier
+                    .align(if (fabLeft) Alignment.BottomStart else Alignment.BottomEnd)
+                    .padding(16.dp),
+            ) {
+                FeedHomeFab(
+                    mode = homeFabMode,
+                    onComposeClick = onComposeClick,
+                    onRefresh = onRefresh,
+                    onScrollToTop = { fabScrollScope.launch { listState.animateScrollToItem(0) } },
+                )
+            }
+        }
     }
 }
 
-/** 首页 FAB 可见时为信息流底部预留的滚动净空（56dp FAB + 16dp 边距 + 16dp 余量）。 */
+/** 首页 FAB 可见时为信息流底部预留的滚动净空（48dp FAB + 16dp 边距 + 24dp 余量）。 */
 internal val FEED_HOME_FAB_BOTTOM_CLEARANCE = 88.dp
 
 internal fun isHomeFabVisible(mode: String): Boolean = when (mode.uppercase()) {
@@ -1362,17 +1426,32 @@ private fun FeedHomeFab(
         "REFRESH" -> "刷新"
         else -> "回顶"
     }
+    val tokens = LocalRippoThemeTokens.current
+    val accentTokens = LocalRippoAccentTokens.current
     FloatingActionButton(
         onClick = action,
-        modifier = modifier.testTag("feed_home_fab"),
+        modifier = modifier
+            .size(48.dp)
+            .testTag("feed_home_fab"),
+        shape = CircleShape,
+        containerColor = tokens.accent,
+        contentColor = accentTokens.onAccent,
+        elevation = FloatingActionButtonDefaults.elevation(
+            defaultElevation = 2.dp,
+            pressedElevation = 4.dp,
+            focusedElevation = 2.dp,
+            hoveredElevation = 3.dp,
+        ),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = description,
             modifier = if (normalized == "TOP" || normalized == "BACK_TO_TOP") {
-                Modifier.graphicsLayer { rotationZ = 180f }
-            } else {
                 Modifier
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = 180f }
+            } else {
+                Modifier.size(22.dp)
             },
         )
     }
