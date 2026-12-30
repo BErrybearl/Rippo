@@ -1,6 +1,7 @@
 package dev.rippo.app.core.designsystem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,7 @@ import dev.rippo.app.core.model.UiMedia
 import dev.rippo.app.core.model.UiMediaType
 import dev.rippo.app.core.theme.LocalRippoDensity
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
+import dev.rippo.app.core.theme.RippoThemeTokens
 import dev.rippo.app.data.media.ImageQualityUrls
 import dev.rippo.app.domain.model.RippoMedia
 
@@ -230,6 +232,12 @@ const val RIPPO_MEDIA_VIDEO_SCRIM_ALPHA = 0.48f
 
 /** P2 视频右下角时长/标签胶囊背景不透明度。 */
 const val RIPPO_MEDIA_VIDEO_PILL_BG_ALPHA = 0.62f
+
+/** 媒体缩略图内描边宽度：0.5dp 细线（避免纯白/浅色缩略图融进白卡导致断边）。 */
+internal val RIPPO_MEDIA_THUMBNAIL_BORDER_WIDTH: Dp = 0.5.dp
+
+/** 媒体缩略图内描边颜色：统一取主题 hairline 细线色（亮/暗/AMOLED 自动适配）。 */
+internal fun rippoMediaThumbnailBorderColor(tokens: RippoThemeTokens): Color = tokens.hairline
 
 /** 列表网格实际渲染的格数：0→0；≤9→原样；>9→折叠为 9 格。 */
 fun rippoMediaGridVisibleCount(total: Int): Int = when {
@@ -466,7 +474,9 @@ private fun <T> RippoMediaGridImpl(
     // 缝宽统一取设计密度令牌（随密度模式），不再自写固定值。
     val spacing = LocalRippoDensity.current.mediaGridSpacing
     val shape = RoundedCornerShape(cornerRadius)
-    val isDark = LocalRippoThemeTokens.current.isDark
+    val tokens = LocalRippoThemeTokens.current
+    val isDark = tokens.isDark
+    val thumbnailBorderColor = rippoMediaThumbnailBorderColor(tokens)
     val nightColorFilter = rippoMediaNightColorFilter(
         imageAdaptNightMode = imageAdaptNightMode,
         isDark = isDark,
@@ -522,6 +532,17 @@ private fun <T> RippoMediaGridImpl(
                     imageLoadQuality = imageLoadQuality,
                     colorFilter = nightColorFilter,
                 )
+                // 0.5dp hairline 内描边：给缩略图补一圈细轮廓，纯白图不再融进白卡。
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .border(
+                            width = RIPPO_MEDIA_THUMBNAIL_BORDER_WIDTH,
+                            color = thumbnailBorderColor,
+                            shape = singleShape,
+                        )
+                        .testTag("rippo_media_cell_border"),
+                )
             }
         } else {
             val columns = rippoMediaGridColumns(visible.size)
@@ -561,6 +582,17 @@ private fun <T> RippoMediaGridImpl(
                                 colorFilter = nightColorFilter,
                                 foldBadge = cellFoldBadge,
                                 extraCount = if (cellFoldBadge != null) overflowCount else 0,
+                            )
+                            // 0.5dp hairline 内描边：给每张缩略图补一圈细轮廓，纯白图不再融进白卡。
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .border(
+                                        width = RIPPO_MEDIA_THUMBNAIL_BORDER_WIDTH,
+                                        color = thumbnailBorderColor,
+                                        shape = cellShape,
+                                    )
+                                    .testTag("rippo_media_cell_border"),
                             )
                         }
                     }
