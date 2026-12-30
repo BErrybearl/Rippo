@@ -78,13 +78,16 @@ fun rippoBottomBarContentHeight(iconOnly: Boolean, collapseProgress: Float): Dp 
 fun rippoTopNavBarContentHeight(collapseProgress: Float): Dp =
     RIPPO_COMPACT_TOP_NAV_BAR_HEIGHT * (1f - collapseProgress.coerceIn(0f, 1f))
 
-/** 底栏四个入口统一用 RippoIcons，避免与 Rippo 设计系统其余图标风格不一致。 */
-fun rippoBottomBarIcon(tab: UiBottomTab): ImageVector = when (tab) {
-    UiBottomTab.HOME -> RippoIcons.Home
-    UiBottomTab.GROUPS -> RippoIcons.GroupSwitch
-    UiBottomTab.DISCOVER -> RippoIcons.Discover
-    UiBottomTab.MESSAGE -> RippoIcons.Message
-    UiBottomTab.PROFILE -> RippoIcons.Profile
+/**
+ * 底栏入口统一用 RippoIcons，避免与 Rippo 设计系统其余图标风格不一致。
+ * [selected] 为 true 时返回对应实心（Filled）变体，未选中保持线性图标；默认 false 兼容旧调用。
+ */
+fun rippoBottomBarIcon(tab: UiBottomTab, selected: Boolean = false): ImageVector = when (tab) {
+    UiBottomTab.HOME -> if (selected) RippoIcons.HomeFilled else RippoIcons.Home
+    UiBottomTab.GROUPS -> if (selected) RippoIcons.GroupsFilled else RippoIcons.GroupSwitch
+    UiBottomTab.DISCOVER -> if (selected) RippoIcons.DiscoverFilled else RippoIcons.Discover
+    UiBottomTab.MESSAGE -> if (selected) RippoIcons.MessageFilled else RippoIcons.Message
+    UiBottomTab.PROFILE -> if (selected) RippoIcons.ProfileFilled else RippoIcons.Profile
 }
 
 /**
@@ -197,10 +200,18 @@ fun RippoBottomBar(
                                         horizontalArrangement = Arrangement.Center,
                                     ) {
                                         Icon(
-                                            imageVector = rippoBottomBarIcon(tab),
+                                            imageVector = rippoBottomBarIcon(tab, selected = selected),
                                             contentDescription = tab.label,
                                             tint = tint,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .testTag(
+                                                    if (selected) {
+                                                        "top_tab_icon_filled_${tab.name}"
+                                                    } else {
+                                                        "top_tab_icon_line_${tab.name}"
+                                                    }
+                                                ),
                                         )
                                         if (!iconOnly) {
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -299,10 +310,18 @@ fun RippoBottomBar(
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 Icon(
-                                    imageVector = rippoBottomBarIcon(tab),
+                                    imageVector = rippoBottomBarIcon(tab, selected = selected),
                                     contentDescription = tab.label,
                                     tint = tint,
-                                    modifier = Modifier.size(if (iconOnly) 24.dp else 22.dp),
+                                    modifier = Modifier
+                                        .size(if (iconOnly) 24.dp else 22.dp)
+                                        .testTag(
+                                            if (selected) {
+                                                "bottom_tab_icon_filled_${tab.name}"
+                                            } else {
+                                                "bottom_tab_icon_line_${tab.name}"
+                                            }
+                                        ),
                                 )
                                 if (!iconOnly) {
                                     Text(
