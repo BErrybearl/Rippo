@@ -403,11 +403,31 @@ class RippoDatabaseStorageTest {
             "INSERT INTO accounts (uid, screenName, avatarUrl, encryptedTokenRef, isActive, lastUsedAtMillis) " +
                 "VALUES ('legacy_user', 'Legacy User', '', 'keystore_alias_fixture_legacy', 1, 4242)"
         )
+        // 真实 v4 的 browse_history 尚无 avatarUrl 列：重建旧表并回插被保留的旧行。
+        v1Db.execSQL("DROP TABLE `browse_history`")
+        v1Db.execSQL(
+            "CREATE TABLE `browse_history` (`postId` TEXT NOT NULL, `accountUid` TEXT NOT NULL, " +
+                "`authorId` TEXT NOT NULL, `authorName` TEXT NOT NULL, `excerpt` TEXT NOT NULL, " +
+                "`viewedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`postId`, `accountUid`))"
+        )
+        v1Db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_browse_history_accountUid_viewedAtMillis` " +
+                "ON `browse_history` (`accountUid`, `viewedAtMillis`)"
+        )
+        v1Db.execSQL(
+            "INSERT INTO browse_history (postId, accountUid, authorId, authorName, excerpt, viewedAtMillis) " +
+                "VALUES ('p-legacy', 'legacy_user', 'a1', 'Alice', 'viewed', 4000)"
+        )
         v1Db.version = 1
         v1Db.close()
 
         val migrated = Room.databaseBuilder(context, RippoDatabase::class.java, dbName)
-            .addMigrations(RippoDatabase.MIGRATION_1_2, RippoDatabase.MIGRATION_2_3, RippoDatabase.MIGRATION_3_4)
+            .addMigrations(
+                RippoDatabase.MIGRATION_1_2,
+                RippoDatabase.MIGRATION_2_3,
+                RippoDatabase.MIGRATION_3_4,
+                RippoDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -451,11 +471,31 @@ class RippoDatabaseStorageTest {
             "INSERT INTO accounts (uid, screenName, avatarUrl, encryptedTokenRef, isActive, lastUsedAtMillis, followCount, followerCount) " +
                 "VALUES ('v2_user', 'V2 User', '', 'keystore_alias_fixture_v2', 1, 5555, 123, 456)"
         )
+        // 真实 v4 的 browse_history 尚无 avatarUrl 列：重建旧表并回插被保留的旧行。
+        v2Db.execSQL("DROP TABLE `browse_history`")
+        v2Db.execSQL(
+            "CREATE TABLE `browse_history` (`postId` TEXT NOT NULL, `accountUid` TEXT NOT NULL, " +
+                "`authorId` TEXT NOT NULL, `authorName` TEXT NOT NULL, `excerpt` TEXT NOT NULL, " +
+                "`viewedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`postId`, `accountUid`))"
+        )
+        v2Db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_browse_history_accountUid_viewedAtMillis` " +
+                "ON `browse_history` (`accountUid`, `viewedAtMillis`)"
+        )
+        v2Db.execSQL(
+            "INSERT INTO browse_history (postId, accountUid, authorId, authorName, excerpt, viewedAtMillis) " +
+                "VALUES ('p-legacy', 'legacy_user', 'a1', 'Alice', 'viewed', 4000)"
+        )
         v2Db.version = 2
         v2Db.close()
 
         val migrated = Room.databaseBuilder(context, RippoDatabase::class.java, dbName)
-            .addMigrations(RippoDatabase.MIGRATION_1_2, RippoDatabase.MIGRATION_2_3, RippoDatabase.MIGRATION_3_4)
+            .addMigrations(
+                RippoDatabase.MIGRATION_1_2,
+                RippoDatabase.MIGRATION_2_3,
+                RippoDatabase.MIGRATION_3_4,
+                RippoDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -497,11 +537,26 @@ class RippoDatabaseStorageTest {
             "INSERT INTO accounts (uid, screenName, avatarUrl, encryptedTokenRef, isActive, lastUsedAtMillis, followCount, followerCount) " +
                 "VALUES ('v3_user', 'V3 User', 'https://example.invalid/a.jpg', 'keystore_alias_fixture_v3', 1, 6666, 321, 654)"
         )
+        // 真实 v4 的 browse_history 尚无 avatarUrl 列：重建旧表并回插被保留的旧行。
+        v3Db.execSQL("DROP TABLE `browse_history`")
+        v3Db.execSQL(
+            "CREATE TABLE `browse_history` (`postId` TEXT NOT NULL, `accountUid` TEXT NOT NULL, " +
+                "`authorId` TEXT NOT NULL, `authorName` TEXT NOT NULL, `excerpt` TEXT NOT NULL, " +
+                "`viewedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`postId`, `accountUid`))"
+        )
+        v3Db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_browse_history_accountUid_viewedAtMillis` " +
+                "ON `browse_history` (`accountUid`, `viewedAtMillis`)"
+        )
+        v3Db.execSQL(
+            "INSERT INTO browse_history (postId, accountUid, authorId, authorName, excerpt, viewedAtMillis) " +
+                "VALUES ('p-legacy', 'legacy_user', 'a1', 'Alice', 'viewed', 4000)"
+        )
         v3Db.version = 3
         v3Db.close()
 
         val migrated = Room.databaseBuilder(context, RippoDatabase::class.java, dbName)
-            .addMigrations(RippoDatabase.MIGRATION_3_4)
+            .addMigrations(RippoDatabase.MIGRATION_3_4, RippoDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
         try {
