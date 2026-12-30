@@ -423,14 +423,17 @@ class V66BackNavigationFlashTest {
         val compact = nav.replace(Regex("\\s+"), " ")
 
         // R3-5：路由状态改由 RippoNavigatorState 持有，ViewModel 改由路由级 owner + viewModel() 持有；
-        // 按 entryId 缓存 UI 状态、pop 时清理 owner 与状态 map 的意图保持。
+        // 按 entryId 缓存 UI 状态；pop 时标记 retiring，退出帧离开组合后经 releaseRouteOwner 清理 owner 与状态 map。
         assertTrue(compact.contains("val userProfileRouteStates = mutableMapOf<Int, UserProfileRouteState>()"))
         assertTrue(compact.contains("val followListRouteStates = mutableMapOf<Int, FollowListRouteState>()"))
         assertTrue(compact.contains("val superTopicRouteStates = mutableMapOf<Int, SuperTopicRouteState>()"))
-        assertTrue(compact.contains("userProfileRouteStates.remove(poppedEntryId)"))
-        assertTrue(compact.contains("followListRouteStates.remove(poppedEntryId)"))
-        assertTrue(compact.contains("superTopicRouteStates.remove(poppedEntryId)"))
-        assertTrue(compact.contains("routeOwners.remove(poppedEntryId)?.clear()"))
+        assertTrue(compact.contains("retiringEntryIds += poppedEntryId"))
+        assertTrue(compact.contains("fun releaseRouteOwner(entryId: Int)"))
+        assertTrue(compact.contains("userProfileRouteStates.remove(entryId)"))
+        assertTrue(compact.contains("followListRouteStates.remove(entryId)"))
+        assertTrue(compact.contains("superTopicRouteStates.remove(entryId)"))
+        assertTrue(compact.contains("routeOwners.remove(entryId)?.clear()"))
+        assertTrue(compact.contains("onRouteFrameDisposed(frame.generation)"))
         assertTrue(compact.contains("viewModelStoreOwner = routeViewModelOwner(routeEntryId)"))
         assertTrue(compact.contains("externalViewModel = userProfileViewModel,"))
         assertTrue(compact.contains("externalListState = userProfileRouteState.listState,"))

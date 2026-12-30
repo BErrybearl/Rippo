@@ -160,7 +160,9 @@ internal class RippoNavigatorState(
     // 返回同一 detail entry 时自动重拉评论并清掉旧 NEED_LOGIN 等错误态。
     // 普通看图/二级页返回不调用，保持已加载结果与阅读位置不动。
     fun invalidatePostDetailCommentsForSessionChange() {
-        detailRouteStates.values.forEach { state ->
+        detailRouteStates.forEach { (entryId, state) ->
+            // R3-5：已弹出等待退场动画释放的详情项不再失效/重拉评论或写入浏览记录。
+            if (entryId in retiringEntryIds) return@forEach
             state.loadedToken = -1
             state.commentsReloadToken.intValue = state.commentsReloadToken.intValue + 1
             state.commentsLoadFailure.value = null
@@ -251,7 +253,7 @@ internal fun RippoNavigatorShell(
  * 提交从当前进度续播到 1f 后 pop（该次 pop 的 AnimatedContent 过渡返回 None，免二次播放）。
  */
 @Composable
-private fun RippoPredictiveBackEffect(
+internal fun RippoPredictiveBackEffect(
     nav: RippoNavigatorState,
     env: RippoRouteScope,
 ) {

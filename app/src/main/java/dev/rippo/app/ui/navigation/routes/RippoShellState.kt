@@ -99,9 +99,6 @@ internal fun rememberRippoShellState(
         container?.mediaDownloadManager?.preventDuplicateSave =
             preferences.state.preventDuplicateImageSave
     }
-    LaunchedEffect(container, preferences.state.showRecentlyLiked) {
-        container?.showRecentlyLiked = preferences.state.showRecentlyLiked
-    }
     // W5E-3：图片 / 视频保存相对路径 → MediaDownloadManager。
     LaunchedEffect(container, preferences.state.imageSavePath, preferences.state.videoSavePath) {
         container?.mediaDownloadManager?.updateSavePaths(
@@ -229,6 +226,11 @@ internal fun rememberRippoShellState(
     val messageViewModel = mainTabs.message
     val profileViewModel = mainTabs.profile
     val filterViewModel = mainTabs.filter
+    val effectivePreferences = mainTabs.effectivePreferences
+
+    LaunchedEffect(container, effectivePreferences.state.showRecentlyLiked) {
+        container?.showRecentlyLiked = effectivePreferences.state.showRecentlyLiked
+    }
 
     LaunchedEffect(
         discoverViewModel,
@@ -261,8 +263,9 @@ internal fun rememberRippoShellState(
         longTextLoaderOf(container?.weiboActionApi)
     }
 
-    LaunchedEffect(preferences.state) {
-        filterViewModel.setPreferences(preferences.state)
+    LaunchedEffect(effectivePreferences.state) {
+        // R3-5：外部偏好单向同步，不触发 onPreferencesChanged 回写 DataStore（避免重建首帧覆盖用户设置）。
+        filterViewModel.syncPreferencesFromExternal(effectivePreferences.state)
     }
 
     LaunchedEffect(container) {

@@ -1,8 +1,10 @@
 package dev.rippo.app.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -27,7 +29,10 @@ import dev.rippo.app.ui.viewmodel.MessageViewModel
 import dev.rippo.app.ui.viewmodel.ProfileViewModel
 import dev.rippo.app.ui.viewmodel.SessionValidityOutcome
 import dev.rippo.app.ui.viewmodel.resolveHomeTimelineCount
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+
+private val DEFAULT_RIPPO_PREFERENCES = RippoPreferences()
 
 /** R3-5：五个主 Tab ViewModel，统一通过 `viewModel()` 挂到 ComponentActivity 的 ViewModelStoreOwner。 */
 internal class MainTabViewModels(
@@ -36,6 +41,7 @@ internal class MainTabViewModels(
     val message: MessageViewModel,
     val profile: ProfileViewModel,
     val filter: FilterViewModel,
+    val effectivePreferences: RippoPreferences,
 )
 
 /**
@@ -43,10 +49,12 @@ internal class MainTabViewModels(
  *
  * 被复用的主 Tab ViewModel 工厂闭包只捕获本 holder，不捕获旧的组合对象：
  * - 每次组合把最新 preferences 与 MainActivity 回调写入 holder，重建后新组合立即覆盖；
+ * - 若重建首帧在 DataStore 尚未发射时传入默认占位值，则保留已水合的偏好，避免覆盖真实用户设置；
  * - 偏好/过滤持久化使用 holder 的 viewModelScope（Activity 生命周期），不会随旧组合取消。
  */
 internal class MainTabShellHolder : ViewModel() {
     var preferences: RippoPreferences = RippoPreferences()
+    var hasHydratedPreferences: Boolean = false
     var onThemeChange: (UiThemeMode) -> Unit = {}
     var onDensityChange: (UiDensityMode) -> Unit = {}
     var onVisibleTabsChange: (List<UiBottomTab>) -> Unit = {}
@@ -80,7 +88,22 @@ internal fun rememberMainTabViewModels(
             viewModelFactory { initializer { MainTabShellHolder() } }
         },
     )
-    holder.preferences = preferences
+    // R3-5：Activity 重建首帧在 DataStore 尚未完成发射时，MainActivity 会传默认占位 RippoPreferences()。
+    // 当容器存在且 holder 已经水合过真实偏好时，若仓库流尚未确认当前值为默认（null 或非默认），
+    // 则保留 holder 中存活的用户偏好；真正的 resetToDefaults() 会由仓库流显式发射默认 RippoPreferences()。
+    val repoPreferencesFlow = remember(container) {
+        container?.preferencesRepository?.preferencesFlow ?: emptyFlow()
+    }
+    val repoPreferences by repoPreferencesFlow.collectAsStateWithLifecycle(initialValue = null)
+    val isPlaceholderDefault = container != null &&
+        holder.hasHydratedPreferences &&
+        preferences == DEFAULT_RIPPO_PREFERENCES &&
+        repoPreferences != DEFAULT_RIPPO_PREFERENCES
+    val effectivePreferences = if (isPlaceholderDefault) holder.preferences else preferences
+    holder.preferences = effectivePreferences
+    if (preferences != DEFAULT_RIPPO_PREFERENCES || repoPreferences != null) {
+        holder.hasHydratedPreferences = true
+    }
     holder.onThemeChange = onThemeChange
     holder.onDensityChange = onDensityChange
     holder.onVisibleTabsChange = onVisibleTabsChange
@@ -275,5 +298,6 @@ internal fun rememberMainTabViewModels(
         message = messageViewModel,
         profile = profileViewModel,
         filter = filterViewModel,
+        effectivePreferences = effectivePreferences,
     )
 }
