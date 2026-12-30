@@ -1,6 +1,7 @@
 package dev.rippo.app.core.icons
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -208,6 +209,27 @@ object RippoIcons {
         }
     }
 
+    /** 底栏「分组」选中态实心变体：双人剪影（与线性版 GroupSwitch 同语义）。 */
+    val GroupsFilled: ImageVector by lazy {
+        icon("GroupsFilled") {
+            fillPath {
+                // 主人物（左）
+                circle(9.2f, 8.2f, 3.0f)
+                moveTo(3.2f, 20.0f)
+                curveTo(3.2f, 16.4f, 5.8f, 14.2f, 9.2f, 14.2f)
+                curveTo(12.6f, 14.2f, 15.0f, 16.4f, 15.0f, 20.0f)
+                close()
+                // 次要人物（右）
+                circle(17.4f, 9.2f, 2.3f)
+                moveTo(16.4f, 14.7f)
+                curveTo(18.9f, 15.1f, 20.9f, 17.1f, 20.9f, 20.0f)
+                horizontalLineTo(16.9f)
+                curveTo(16.9f, 18.0f, 16.7f, 16.2f, 16.4f, 14.7f)
+                close()
+            }
+        }
+    }
+
     val Compose: ImageVector by lazy {
         icon("Compose") {
             strokePath(1.8f) {
@@ -314,6 +336,28 @@ object RippoIcons {
         }
     }
 
+    /** 底栏「首页」选中态实心变体：实心屋形 + 门洞镂空。 */
+    val HomeFilled: ImageVector by lazy {
+        icon("HomeFilled") {
+            fillPath(PathFillType.EvenOdd) {
+                moveTo(12f, 3.2f)
+                lineTo(21f, 10.8f)
+                verticalLineTo(20.4f)
+                curveTo(21f, 20.9f, 20.6f, 21.3f, 20.1f, 21.3f)
+                horizontalLineTo(3.9f)
+                curveTo(3.4f, 21.3f, 3f, 20.9f, 3f, 20.4f)
+                verticalLineTo(10.8f)
+                close()
+                // 门洞
+                moveTo(9.9f, 21.3f)
+                verticalLineTo(14.4f)
+                horizontalLineTo(14.1f)
+                verticalLineTo(21.3f)
+                close()
+            }
+        }
+    }
+
     val Discover: ImageVector by lazy {
         icon("Discover") {
             strokePath(1.8f) {
@@ -323,6 +367,20 @@ object RippoIcons {
                 moveTo(16.2f, 7.8f)
                 lineTo(13.8f, 13.8f)
                 lineTo(7.8f, 16.2f)
+                lineTo(10.2f, 10.2f)
+                close()
+            }
+        }
+    }
+
+    /** 底栏「发现」选中态实心变体：实心圆 + 指针菱形镂空。 */
+    val DiscoverFilled: ImageVector by lazy {
+        icon("DiscoverFilled") {
+            fillPath(PathFillType.EvenOdd) {
+                circle(12f, 12f, 8.8f)
+                moveTo(16.4f, 7.6f)
+                lineTo(13.8f, 13.8f)
+                lineTo(7.6f, 16.4f)
                 lineTo(10.2f, 10.2f)
                 close()
             }
@@ -357,6 +415,30 @@ object RippoIcons {
         }
     }
 
+    /** 底栏「消息」选中态实心变体：实心气泡 + 三个圆点镂空。 */
+    val MessageFilled: ImageVector by lazy {
+        icon("MessageFilled") {
+            fillPath(PathFillType.EvenOdd) {
+                moveTo(5.2f, 4.2f)
+                horizontalLineTo(18.8f)
+                curveTo(20.3f, 4.2f, 21.5f, 5.4f, 21.5f, 6.9f)
+                verticalLineTo(15.0f)
+                curveTo(21.5f, 16.5f, 20.3f, 17.7f, 18.8f, 17.7f)
+                horizontalLineTo(11.2f)
+                lineTo(6.6f, 21.0f)
+                verticalLineTo(17.7f)
+                horizontalLineTo(5.2f)
+                curveTo(3.7f, 17.7f, 2.5f, 16.5f, 2.5f, 15.0f)
+                verticalLineTo(6.9f)
+                curveTo(2.5f, 5.4f, 3.7f, 4.2f, 5.2f, 4.2f)
+                close()
+                circle(8f, 11.2f, 1.25f)
+                circle(12f, 11.2f, 1.25f)
+                circle(16f, 11.2f, 1.25f)
+            }
+        }
+    }
+
     val Profile: ImageVector by lazy {
         icon("Profile") {
             strokePath(1.8f) {
@@ -368,6 +450,18 @@ object RippoIcons {
         }
     }
 
+    /** 底栏「我的」选中态实心变体：实心头像 + 肩部剪影。 */
+    val ProfileFilled: ImageVector by lazy {
+        icon("ProfileFilled") {
+            fillPath {
+                circle(12f, 7.8f, 3.6f)
+                moveTo(4.4f, 20.2f)
+                curveTo(4.4f, 16.3f, 7.8f, 13.8f, 12f, 13.8f)
+                curveTo(16.2f, 13.8f, 19.6f, 16.3f, 19.6f, 20.2f)
+                close()
+            }
+        }
+    }
     val ChevronRight: ImageVector by lazy {
         icon("ChevronRight") {
             strokePath(2f) {
@@ -570,23 +664,138 @@ object RippoIcons {
         }
     }
 
-    /** 消息页「清理未读」扫帚。 */
+    /** 消息页「清理未读」/ 清缓存扫帚：竖直手柄 + 上窄下宽带捆扎线与刷毛的扫帚头（不再像斜刀/铅笔）。 */
     val Broom: ImageVector by lazy {
         icon("Broom") {
-            strokePath(1.7f) {
-                moveTo(20f, 4f)
-                lineTo(12.5f, 11.5f)
-                moveTo(10f, 10f)
-                lineTo(14f, 14f)
-                moveTo(11.5f, 12.5f)
-                lineTo(5f, 19f)
-                lineTo(4f, 20f)
-                lineTo(5.5f, 20f)
-                lineTo(12.5f, 14f)
-                moveTo(7f, 17f)
-                lineTo(8.5f, 18.5f)
-                moveTo(9.5f, 15.5f)
-                lineTo(11f, 17f)
+            strokePath(1.8f) {
+                // 竖直手柄
+                moveTo(12.4f, 3.2f)
+                verticalLineTo(10.4f)
+                // 扫帚头轮廓：上窄下宽的梯形，底角圆润
+                moveTo(9.6f, 10.4f)
+                horizontalLineTo(15.2f)
+                lineTo(16.6f, 18.8f)
+                curveTo(16.8f, 19.9f, 16.0f, 20.8f, 14.9f, 20.8f)
+                horizontalLineTo(9.9f)
+                curveTo(8.8f, 20.8f, 8.0f, 19.9f, 8.2f, 18.8f)
+                close()
+                // 捆扎线
+                moveTo(9.4f, 13.0f)
+                horizontalLineTo(15.4f)
+                // 两道刷毛刻线
+                moveTo(11.1f, 15.4f)
+                lineTo(10.7f, 19.6f)
+                moveTo(13.8f, 15.4f)
+                lineTo(14.2f, 19.6f)
+            }
+        }
+    }
+
+    /** 账号与安全（盾牌 + 钥匙孔），与「访客足迹」「内容过滤盾牌」语义区分。 */
+    val ShieldKey: ImageVector by lazy {
+        icon("ShieldKey") {
+            strokePath(1.8f) {
+                moveTo(12f, 3.2f)
+                lineTo(19f, 5.8f)
+                verticalLineTo(11.4f)
+                curveTo(19f, 16.2f, 16.0f, 19.3f, 12f, 20.8f)
+                curveTo(8.0f, 19.3f, 5.0f, 16.2f, 5.0f, 11.4f)
+                verticalLineTo(5.8f)
+                close()
+                // 钥匙孔
+                circle(12f, 10.2f, 1.9f)
+                moveTo(12f, 12.1f)
+                verticalLineTo(15.2f)
+                moveTo(10.4f, 13.8f)
+                horizontalLineTo(13.6f)
+            }
+        }
+    }
+
+    /** 访客记录（足迹）：脚掌轮廓 + 五个脚趾点。 */
+    val Footprint: ImageVector by lazy {
+        icon("Footprint") {
+            strokePath(1.8f) {
+                moveTo(12.2f, 8.8f)
+                curveTo(15.0f, 8.8f, 16.4f, 10.8f, 16.2f, 13.0f)
+                curveTo(16.0f, 15.0f, 14.8f, 16.0f, 14.4f, 17.6f)
+                curveTo(14.1f, 18.9f, 13.3f, 20.2f, 11.8f, 20.2f)
+                curveTo(10.2f, 20.2f, 9.4f, 18.8f, 9.8f, 17.2f)
+                curveTo(10.3f, 15.4f, 9.4f, 14.4f, 8.8f, 13.0f)
+                curveTo(8.0f, 11.2f, 8.6f, 8.8f, 12.2f, 8.8f)
+                close()
+            }
+            fillPath {
+                circle(7.9f, 7.6f, 1.0f)
+                circle(10.0f, 6.0f, 0.95f)
+                circle(12.1f, 5.6f, 0.95f)
+                circle(14.2f, 6.3f, 0.95f)
+                circle(16.1f, 7.6f, 0.9f)
+            }
+        }
+    }
+
+    /** 微博样式 / 外观（调色盘）：盘体轮廓 + 拇指孔 + 三枚颜料点。 */
+    val Palette: ImageVector by lazy {
+        icon("Palette") {
+            strokePath(1.8f) {
+                moveTo(12f, 3.8f)
+                curveTo(7.0f, 3.8f, 3.4f, 7.3f, 3.4f, 11.8f)
+                curveTo(3.4f, 16.4f, 7.0f, 20.2f, 11.7f, 20.2f)
+                curveTo(14.2f, 20.2f, 15.4f, 18.6f, 14.5f, 17.0f)
+                curveTo(13.8f, 15.8f, 14.7f, 14.5f, 16.2f, 14.3f)
+                lineTo(18.6f, 14.0f)
+                curveTo(20.2f, 13.8f, 21.0f, 12.7f, 20.7f, 11.4f)
+                curveTo(20.1f, 7.0f, 16.5f, 3.8f, 12f, 3.8f)
+                close()
+                // 拇指孔
+                circle(13.6f, 16.2f, 1.5f)
+            }
+            fillPath {
+                circle(8.0f, 9.2f, 1.05f)
+                circle(11.8f, 7.4f, 1.05f)
+                circle(15.6f, 9.0f, 1.05f)
+            }
+        }
+    }
+
+    /** 布局样式（2×2 网格）：外框 + 纵横分隔线，替代「布局样式」误用的首页房子。 */
+    val LayoutGrid: ImageVector by lazy {
+        icon("LayoutGrid") {
+            strokePath(1.8f) {
+                moveTo(4.4f, 4.4f)
+                horizontalLineTo(19.6f)
+                verticalLineTo(19.6f)
+                horizontalLineTo(4.4f)
+                close()
+                moveTo(12f, 4.4f)
+                verticalLineTo(19.6f)
+                moveTo(4.4f, 12f)
+                horizontalLineTo(19.6f)
+            }
+        }
+    }
+
+    /** 清理缓存 / 删除（垃圾桶）：桶盖 + 盖钮 + 桶身 + 两道竖纹。 */
+    val Trash: ImageVector by lazy {
+        icon("Trash") {
+            strokePath(1.8f) {
+                moveTo(4.2f, 6.6f)
+                horizontalLineTo(19.8f)
+                moveTo(9.4f, 6.6f)
+                verticalLineTo(4.6f)
+                horizontalLineTo(14.6f)
+                verticalLineTo(6.6f)
+                moveTo(6.2f, 6.6f)
+                lineTo(7.0f, 19.2f)
+                curveTo(7.1f, 20.1f, 7.7f, 20.7f, 8.6f, 20.7f)
+                horizontalLineTo(15.4f)
+                curveTo(16.3f, 20.7f, 16.9f, 20.1f, 17.0f, 19.2f)
+                lineTo(17.8f, 6.6f)
+                moveTo(10.2f, 10.4f)
+                lineTo(10.5f, 17.2f)
+                moveTo(13.8f, 10.4f)
+                lineTo(13.5f, 17.2f)
             }
         }
     }
@@ -662,8 +871,11 @@ private fun ImageVector.Builder.strokePath(
     }
 }
 
-private fun ImageVector.Builder.fillPath(block: PathBuilder.() -> Unit) {
-    path(fill = SolidColor(Color.Black)) {
+private fun ImageVector.Builder.fillPath(
+    fillType: PathFillType = PathFillType.NonZero,
+    block: PathBuilder.() -> Unit,
+) {
+    path(fill = SolidColor(Color.Black), pathFillType = fillType) {
         block()
     }
 }

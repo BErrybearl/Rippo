@@ -20,8 +20,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DraftEntity::class,
         AccountEntity::class
     ],
-    version = 4,
-    exportSchema = false
+    version = 5,
+    exportSchema = true
 )
 @TypeConverters(RippoTypeConverters::class)
 abstract class RippoDatabase : RoomDatabase() {
@@ -83,6 +83,19 @@ abstract class RippoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4 -> v5: persist the author avatar URL on browse history so the
+         * "我看过谁" visitor list can show real avatars. Purely additive:
+         * existing rows keep all their data and default to an empty avatar.
+         */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE browse_history ADD COLUMN avatarUrl TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         @Volatile
         private var persistentInstance: RippoDatabase? = null
 
@@ -92,7 +105,7 @@ abstract class RippoDatabase : RoomDatabase() {
                     context.applicationContext,
                     RippoDatabase::class.java,
                     DATABASE_NAME
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build().also { persistentInstance = it }
             }
         }

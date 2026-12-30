@@ -339,7 +339,8 @@ class RoomBrowseHistoryStore(
                 authorId = post.author.id,
                 authorName = post.author.screenName,
                 excerpt = post.text,
-                viewedAtMillis = viewedAtMillis
+                viewedAtMillis = viewedAtMillis,
+                avatarUrl = post.author.avatarUrl
             )
         )
     }
@@ -366,7 +367,8 @@ class RoomBrowseHistoryStore(
                 id = entity.postId,
                 author = RippoUser(
                     id = entity.authorId,
-                    screenName = entity.authorName
+                    screenName = entity.authorName,
+                    avatarUrl = entity.avatarUrl
                 ),
                 text = entity.excerpt,
                 createdAt = ""

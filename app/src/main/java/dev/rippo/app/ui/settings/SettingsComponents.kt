@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -27,8 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,21 +45,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.rippo.app.core.designsystem.RippoNavRow
+import dev.rippo.app.core.designsystem.RippoSettingsRowHorizontalPadding
+import dev.rippo.app.core.designsystem.RippoSettingsRowMinHeight
+import dev.rippo.app.core.designsystem.RippoSettingsRowSubtitleMinHeight
+import dev.rippo.app.core.designsystem.RippoSettingsRowVerticalPadding
+import dev.rippo.app.core.designsystem.RippoSettingsSubtitleFontSize
+import dev.rippo.app.core.designsystem.RippoSettingsSubtitleLineHeight
+import dev.rippo.app.core.designsystem.RippoSettingsTitleFontSize
+import dev.rippo.app.core.designsystem.RippoSettingsTitleLineHeight
+import dev.rippo.app.core.designsystem.RippoSettingsTitleSubtitleSpacing
+import dev.rippo.app.core.designsystem.RippoToggleRow
 import dev.rippo.app.core.designsystem.RippoTopBar
 import dev.rippo.app.core.icons.RippoIcons
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
 
-/** Standard airy Material / Share settings rhythm (V4 neutral tokens, zero M3 purple). */
-internal val SettingsRowMinHeight = 56.dp
-internal val SettingsRowSubtitleMinHeight = 60.dp
-internal val SettingsRowHorizontalPadding = 16.dp
-internal val SettingsRowVerticalPadding = 14.dp
-internal val SettingsTitleSubtitleSpacing = 4.dp
+/**
+ * 旧设置页常量别名：数值统一来自 core/designsystem/RippoSettingsRows.kt 的唯一标准，
+ * 保留这些名称是为了兼容尚未迁移的调用方与既有测试。
+ */
+internal val SettingsRowMinHeight = RippoSettingsRowMinHeight
+internal val SettingsRowSubtitleMinHeight = RippoSettingsRowSubtitleMinHeight
+internal val SettingsRowHorizontalPadding = RippoSettingsRowHorizontalPadding
+internal val SettingsRowVerticalPadding = RippoSettingsRowVerticalPadding
+internal val SettingsTitleSubtitleSpacing = RippoSettingsTitleSubtitleSpacing
 internal val SettingsSectionSpacing = 16.dp
-internal val SettingsTitleFontSize = 15.5.sp
-internal val SettingsTitleLineHeight = 21.sp
-internal val SettingsSubtitleFontSize = 13.sp
-internal val SettingsSubtitleLineHeight = 18.sp
+internal val SettingsTitleFontSize = RippoSettingsTitleFontSize
+internal val SettingsTitleLineHeight = RippoSettingsTitleLineHeight
+internal val SettingsSubtitleFontSize = RippoSettingsSubtitleFontSize
+internal val SettingsSubtitleLineHeight = RippoSettingsSubtitleLineHeight
 
 /**
  * Shared option model for [SettingsSingleChoiceRow] and [SettingsMultiChoiceRow].
@@ -130,10 +141,8 @@ fun SettingsLazyColumn(
 }
 
 /**
- * Airy Material / Share navigation row:
- * - minHeight 56dp (60dp with subtitle)
- * - 16dp horizontal / 14dp vertical padding
- * - 4dp gap between title (15.5sp) and subtitle (13sp, up to 2 lines)
+ * 旧设置页导航行适配签名：统一委托 [RippoNavRow]（56/60dp、15sp/13sp、主题令牌），
+ * 保留原参数与默认值，确保尚未迁移的页面与既有测试无需改动即可编译。
  */
 @Composable
 fun SettingsNavRow(
@@ -145,75 +154,20 @@ fun SettingsNavRow(
     showChevron: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
-    val tokens = LocalRippoThemeTokens.current
-    val hasSubtitle = !subtitle.isNullOrBlank()
-    val minHeight = if (hasSubtitle) SettingsRowSubtitleMinHeight else SettingsRowMinHeight
-    val titleColor = if (enabled) tokens.textPrimary else tokens.textTertiary
-
-    var rowModifier = modifier
-        .fillMaxWidth()
-        .heightIn(min = minHeight)
-    if (onClick != null) {
-        rowModifier = rowModifier
-            .semantics { role = Role.Button }
-            .clickable(enabled = enabled, onClick = onClick)
-    }
-    rowModifier = rowModifier.padding(
-        horizontal = SettingsRowHorizontalPadding,
-        vertical = SettingsRowVerticalPadding,
+    RippoNavRow(
+        title = title,
+        modifier = modifier,
+        subtitle = subtitle,
+        value = value,
+        enabled = enabled,
+        onClick = onClick,
+        showChevron = showChevron,
     )
-
-    Row(
-        modifier = rowModifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(SettingsTitleSubtitleSpacing),
-        ) {
-            Text(
-                text = title,
-                fontSize = SettingsTitleFontSize,
-                lineHeight = SettingsTitleLineHeight,
-                color = titleColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (hasSubtitle) {
-                Text(
-                    text = subtitle!!,
-                    fontSize = SettingsSubtitleFontSize,
-                    lineHeight = SettingsSubtitleLineHeight,
-                    color = tokens.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (!value.isNullOrBlank()) {
-            Text(
-                text = value,
-                fontSize = SettingsSubtitleFontSize,
-                lineHeight = SettingsSubtitleLineHeight,
-                color = tokens.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (showChevron) {
-            Icon(
-                imageVector = RippoIcons.ChevronRight,
-                contentDescription = null,
-                tint = tokens.textTertiary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
 }
 
 /**
- * Airy Material / Share toggle row with explicit V4 Switch colors (zero M3 purple).
+ * 旧设置页开关行适配签名：统一委托 [RippoToggleRow]（56/60dp、15sp/13sp、V4 主题化开关），
+ * 保留原参数与默认值；不再维护第二份开关配色与行布局。
  */
 @Composable
 fun SettingsToggleRow(
@@ -225,66 +179,15 @@ fun SettingsToggleRow(
     subtitle: String? = null,
     switchTestTag: String? = null,
 ) {
-    val tokens = LocalRippoThemeTokens.current
-    val hasSubtitle = !subtitle.isNullOrBlank()
-    val minHeight = if (hasSubtitle) SettingsRowSubtitleMinHeight else SettingsRowMinHeight
-    val checkedThumb = if (tokens.isDark) Color(0xFF0B1526) else Color.White
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(
-                horizontal = SettingsRowHorizontalPadding,
-                vertical = SettingsRowVerticalPadding,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(SettingsTitleSubtitleSpacing),
-        ) {
-            Text(
-                text = title,
-                fontSize = SettingsTitleFontSize,
-                lineHeight = SettingsTitleLineHeight,
-                color = if (enabled) tokens.textPrimary else tokens.textTertiary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (hasSubtitle) {
-                Text(
-                    text = subtitle!!,
-                    fontSize = SettingsSubtitleFontSize,
-                    lineHeight = SettingsSubtitleLineHeight,
-                    color = tokens.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = if (enabled) onCheckedChange else null,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = checkedThumb,
-                checkedTrackColor = tokens.accent,
-                checkedBorderColor = Color.Transparent,
-                uncheckedThumbColor = tokens.textSecondary,
-                uncheckedTrackColor = tokens.surfaceHigh,
-                uncheckedBorderColor = tokens.outline,
-                disabledCheckedThumbColor = checkedThumb.copy(alpha = 0.6f),
-                disabledCheckedTrackColor = tokens.accent.copy(alpha = 0.38f),
-                disabledUncheckedThumbColor = tokens.textTertiary,
-                disabledUncheckedTrackColor = tokens.surfaceHigh.copy(alpha = 0.5f),
-                disabledUncheckedBorderColor = tokens.hairline,
-            ),
-            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
-        )
-    }
+    RippoToggleRow(
+        title = title,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        subtitle = subtitle,
+        switchTestTag = switchTestTag,
+    )
 }
 
 /**
