@@ -19,7 +19,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Share 式设置分组（账号与常规 / 显示与习惯 / 过滤与关于）的 9 个入口。
+ * 设置首页 6 大类 + 2 辅助组的 9 个入口（R2-5 重组）。
  * [description] 仅保留数据用途（供搜索/无障碍等），设置首页不再逐行显示说明废话。
  */
 enum class SettingsCategory(
@@ -27,27 +27,27 @@ enum class SettingsCategory(
     val description: String
 ) {
     ACCOUNT(
-        title = "账号与安全",
+        title = "账号管理",
         description = "当前账号状态校验、退出、重授权、移除与多账号管理（与侧边栏同源）"
     ),
     APPEARANCE(
-        title = "微博样式",
-        description = "字体大小、行距、紧凑密度、时间与来源显示，顶部实时 PostCard 样张预览"
+        title = "字体与卡片样式",
+        description = "字体大小、行距、紧凑密度、卡片样式、时间与来源显示，顶部实时 PostCard 样张预览"
     ),
     NAVIGATION(
         title = "布局样式",
-        description = "底部导航显示、默认启动页、双击首页刷新与顶栏自动收起"
+        description = "底部导航显示、默认启动页、首页 Tab 单击/双击行为、手势与滚动"
     ),
     FILTER(
         title = "内容过滤与屏蔽",
-        description = "纯净总开关、关键词/用户/话题/小尾巴四维屏蔽及 JSON 导入导出"
+        description = "纯净总开关、去推广/隐藏热搜与推荐、关键词/用户/话题/小尾巴四维屏蔽及 JSON 导入导出"
     ),
     MEDIA(
         title = "流量与媒体",
-        description = "无水印保存原图、实况图自动播放、视频默认清晰度与倍速记忆"
+        description = "无水印保存原图、实况图自动播放、视频播放与清晰度/倍速、预读加载"
     ),
     DATA_CACHE(
-        title = "数据与缓存",
+        title = "本地数据与缓存",
         description = "浏览历史保留天数、稍后再看管理与图片视频缓存一键清理"
     ),
     ABOUT(
@@ -56,41 +56,67 @@ enum class SettingsCategory(
     ),
     BASIC(
         title = "基本设置",
-        description = "二级页面滑动后退方向、防止重复保存图片、看图点击/拖拽返回与清除图片缓存"
+        description = "二级页面滑动后退方向、返回退出、图片保存与路径、内置浏览器与 Custom Tabs"
     ),
     READING(
         title = "阅读习惯",
-        description = "默认夜间主题、夜间模式跟随系统、图片夜间适配、长按点赞、自动刷新与评论楼中楼"
+        description = "图片夜间适配、长按点赞、自动刷新、评论楼中楼、消息与触觉反馈"
     )
 }
 
 /**
- * Share 式 3 个分组：账号与常规 / 显示与习惯 / 过滤与关于。
+ * 设置首页 6 大类（账号与安全 / 外观与排版 / 导航与手势 / 信息流与互动 / 媒体与浏览 /
+ * 过滤与净化）+ 2 个辅助组（数据与缓存 / 关于）。
  */
 private class SettingsGroup(val title: String, val categories: List<SettingsCategory>)
 
 private val SETTINGS_GROUPS = listOf(
     SettingsGroup(
-        title = "账号与常规",
+        title = "账号与安全",
         categories = listOf(
             SettingsCategory.ACCOUNT,
+        ),
+    ),
+    SettingsGroup(
+        title = "外观与排版",
+        categories = listOf(
+            SettingsCategory.APPEARANCE,
+        ),
+    ),
+    SettingsGroup(
+        title = "导航与手势",
+        categories = listOf(
+            SettingsCategory.NAVIGATION,
             SettingsCategory.BASIC,
+        ),
+    ),
+    SettingsGroup(
+        title = "信息流与互动",
+        categories = listOf(
+            SettingsCategory.READING,
+        ),
+    ),
+    SettingsGroup(
+        title = "媒体与浏览",
+        categories = listOf(
             SettingsCategory.MEDIA,
         ),
     ),
     SettingsGroup(
-        title = "显示与习惯",
+        title = "过滤与净化",
         categories = listOf(
-            SettingsCategory.READING,
-            SettingsCategory.APPEARANCE,
-            SettingsCategory.NAVIGATION,
+            SettingsCategory.FILTER,
         ),
     ),
     SettingsGroup(
-        title = "过滤与关于",
+        title = "数据与缓存",
         categories = listOf(
-            SettingsCategory.FILTER,
             SettingsCategory.DATA_CACHE,
+        ),
+    ),
+    SettingsGroup(
+        title = "关于",
+        categories = listOf(
             SettingsCategory.ABOUT,
         ),
     ),
@@ -175,13 +201,13 @@ fun SettingsHomeScreen(
 }
 
 private fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
-    SettingsCategory.ACCOUNT -> RippoIcons.AccountSwitch
+    SettingsCategory.ACCOUNT -> RippoIcons.ShieldKey
     SettingsCategory.BASIC -> RippoIcons.Settings
-    SettingsCategory.APPEARANCE -> RippoIcons.ThemeSun
-    SettingsCategory.NAVIGATION -> RippoIcons.Home
+    SettingsCategory.APPEARANCE -> RippoIcons.Palette
+    SettingsCategory.NAVIGATION -> RippoIcons.LayoutGrid
     SettingsCategory.FILTER -> RippoIcons.FilterOff
     SettingsCategory.MEDIA -> RippoIcons.Play
-    SettingsCategory.DATA_CACHE -> RippoIcons.History
+    SettingsCategory.DATA_CACHE -> RippoIcons.Trash
     SettingsCategory.ABOUT -> RippoIcons.Info
     SettingsCategory.READING -> RippoIcons.BookmarkOutline
 }
@@ -197,11 +223,11 @@ private fun settingsCategoryBadge(
 ): String = when (category) {
     SettingsCategory.ACCOUNT -> shortAccountState(accountSummary)
     SettingsCategory.BASIC -> if (preferences == null) {
-        "左右"
+        "双向返回"
     } else {
         when {
-            !preferences.predictiveBackEnabled -> "禁用"
-            preferences.predictiveBackDirection == "BOTH" -> "左右"
+            !preferences.predictiveBackEnabled -> "已禁用"
+            preferences.predictiveBackDirection == "BOTH" -> "双向返回"
             else -> "向右"
         }
     }
@@ -233,12 +259,21 @@ private fun settingsCategoryBadge(
     }
     SettingsCategory.DATA_CACHE -> "缓存 $cacheSizeText"
     SettingsCategory.ABOUT -> versionName
-    SettingsCategory.READING -> "阅读 · 视频 · 互动"
+    SettingsCategory.READING -> if (preferences == null) {
+        "长按赞"
+    } else {
+        when {
+            preferences.likeByLongPress -> "长按赞"
+            preferences.quickRepostEnabled -> "快转"
+            preferences.detailTabSwipeEnabled -> "Tab 横滑"
+            else -> ""
+        }
+    }
 }
 
 /**
  * 账号徽标只展示登录态（已登录 / 未登录），即使调用方传入带加密细节的长摘要
- * 也不会把工程术语挤进 52dp 行为徽标。
+ * 也不会把工程术语挤进行为徽标。
  */
 private fun shortAccountState(accountSummary: String): String {
     val summary = accountSummary.trim()

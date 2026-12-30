@@ -34,12 +34,13 @@ import dev.rippo.app.core.designsystem.RippoMediaGrid
 import dev.rippo.app.core.theme.RippoTheme
 import dev.rippo.app.domain.model.RippoMedia
 import dev.rippo.app.domain.model.MediaType
+import dev.rippo.app.domain.model.RippoPreferencesState
 import dev.rippo.app.ui.media.ImageViewerScreen
 import dev.rippo.app.ui.media.VideoPlayerScreen
 import dev.rippo.app.ui.media.VideoPlayerUiState
 import dev.rippo.app.ui.media.resolveVideoScreenOrientation
-import dev.rippo.app.ui.settings.ReadingHabitsScreen
-import dev.rippo.app.ui.settings.ReadingHabitsUiState
+import dev.rippo.app.ui.settings.MediaAndDataSettingsScreen
+import dev.rippo.app.ui.settings.SettingsCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,7 +53,7 @@ import org.robolectric.annotation.Config
  * P2 视频与看图体验优化回归测试：
  * - VideoPlayerScreen：disableAutoRotate（锁定方向 + 手动全屏切换 + 退出恢复）与 hideTopBarByDefault
  * - ImageViewerScreen：hideTopBarByDefault（默认无 chrome，单击呼出，不误触关闭）
- * - ReadingHabitsScreen：两个新增纯文字设置开关与回调
+ * - MediaAndDataSettingsScreen(MEDIA)：两个纯文字视频播放开关与回调（R2-5 自阅读习惯迁入）
  * - RippoMediaGrid：视频缩略图圆角/渐变暗角/右下角 tnum 时长胶囊与第 9 格 +N 抑制
  */
 @RunWith(RobolectricTestRunner::class)
@@ -306,35 +307,44 @@ class P2VideoMediaUxTest {
         assertEquals(1, dismissed)
     }
 
-    // ---- 3. ReadingHabitsScreen: 2 new toggles & callbacks ----
+    // ---- 3. MediaAndDataSettingsScreen(MEDIA): 2 media toggles & callbacks ----
 
     @Test
     fun readingHabits_newMediaToggles_renderAndInvokeCallbacks() {
-        var disableAutoRotate by mutableStateOf(false)
-        var hideTopBar by mutableStateOf(true)
+        var prefs by mutableStateOf(
+            RippoPreferencesState(
+                disableVideoAutoRotate = false,
+                hideMediaTopBarByDefault = true,
+            )
+        )
         val autoRotateEvents = mutableListOf<Boolean>()
         val hideTopBarEvents = mutableListOf<Boolean>()
 
         composeRule.setContent {
             RippoTheme {
-                ReadingHabitsScreen(
-                    state = ReadingHabitsUiState(),
+                MediaAndDataSettingsScreen(
+                    preferences = prefs,
+                    onUnwatermarkedOriginalSaveChange = {},
+                    onAutoPlayLivePhotoChange = {},
+                    onDefaultVideoSpeedChange = {},
+                    onHistoryRetentionDaysChange = {},
+                    onClearCache = {},
+                    onExportDiagnosticLog = {},
                     onBack = {},
-                    disableVideoAutoRotate = disableAutoRotate,
+                    category = SettingsCategory.MEDIA,
                     onDisableVideoAutoRotateChange = {
                         autoRotateEvents += it
-                        disableAutoRotate = it
+                        prefs = prefs.copy(disableVideoAutoRotate = it)
                     },
-                    hideMediaTopBarByDefault = hideTopBar,
                     onHideMediaTopBarByDefaultChange = {
                         hideTopBarEvents += it
-                        hideTopBar = it
+                        prefs = prefs.copy(hideMediaTopBarByDefault = it)
                     },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("reading_habits_list")
+        composeRule.onNodeWithTag("media_settings_list")
             .performScrollToNode(hasTestTag("row_disable_video_auto_rotate"))
         composeRule.onNodeWithText("禁用视频自动旋转").assertIsDisplayed()
         composeRule.onNodeWithTag("toggle_disable_video_auto_rotate").assertIsOff()
@@ -343,7 +353,7 @@ class P2VideoMediaUxTest {
         assertEquals(listOf(true), autoRotateEvents)
         composeRule.onNodeWithTag("toggle_disable_video_auto_rotate").assertIsOn()
 
-        composeRule.onNodeWithTag("reading_habits_list")
+        composeRule.onNodeWithTag("media_settings_list")
             .performScrollToNode(hasTestTag("row_hide_media_top_bar_by_default"))
         composeRule.onNodeWithText("看图/视频默认隐藏顶栏").assertIsDisplayed()
         composeRule.onNodeWithTag("toggle_hide_media_top_bar_by_default").assertIsOn()

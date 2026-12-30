@@ -10,12 +10,6 @@ import androidx.compose.ui.unit.dp
 import dev.rippo.app.core.designsystem.RippoSectionDivider
 import dev.rippo.app.core.designsystem.RippoSectionGroup
 
-/** 「默认夜间主题」的两种可选夜间底色。 */
-enum class NightThemeOption(val label: String) {
-    DARK_SLATE("深色石板灰"),
-    AMOLED_BLACK("纯黑 AMOLED"),
-}
-
 /** 「重复点击首页 Tab 行为」：回顶 / 上次位置 vs 直接刷新。 */
 enum class HomeTabReselectAction(val label: String) {
     SCROLL_TO_TOP("回顶 / 上次位置"),
@@ -44,20 +38,13 @@ fun encodeBadgeReminderTypes(selected: Set<BadgeReminderType>): String =
  * 「阅读习惯」子页的纯数据状态（不直接读 DataStore，由调用方映射 RippoPreferencesState）。
  */
 data class ReadingHabitsUiState(
-    val defaultNightTheme: NightThemeOption = NightThemeOption.DARK_SLATE,
-    val nightModeFollowSystem: Boolean = true,
     val imageAdaptNightMode: Boolean = false,
     val likeByLongPress: Boolean = false,
     val showRecentlyLiked: Boolean = true,
     val autoRefreshOnLaunch: Boolean = true,
     val autoRefreshOnGroupSwitch: Boolean = true,
-    val homeTabReselectAction: HomeTabReselectAction = HomeTabReselectAction.SCROLL_TO_TOP,
     val commentThreadDisplay: Boolean = true,
-    // ---- W5E-3 视频 / 互动 / 评论 / 消息 / 触觉 ----
-    val videoPlayDefaultFullscreen: Boolean = false,
-    val videoGestureControlDisabled: Boolean = false,
-    val videoAutoCloseOnEnd: Boolean = false,
-    val videoDoubleTapSeekEnabled: Boolean = true,
+    // ---- W5E-3 互动 / 评论 / 消息 / 触觉 ----
     val hapticFeedbackEnabled: Boolean = true,
     val likeFailureToastEnabled: Boolean = false,
     val commentThreadTimeFirst: Boolean = false,
@@ -81,19 +68,12 @@ fun ReadingHabitsScreen(
     state: ReadingHabitsUiState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onDefaultNightThemeChange: (NightThemeOption) -> Unit = {},
-    onNightModeFollowSystemChange: (Boolean) -> Unit = {},
     onImageAdaptNightModeChange: (Boolean) -> Unit = {},
     onLikeByLongPressChange: (Boolean) -> Unit = {},
     onShowRecentlyLikedChange: (Boolean) -> Unit = {},
     onAutoRefreshOnLaunchChange: (Boolean) -> Unit = {},
     onAutoRefreshOnGroupSwitchChange: (Boolean) -> Unit = {},
-    onHomeTabReselectActionChange: (HomeTabReselectAction) -> Unit = {},
     onCommentThreadDisplayChange: (Boolean) -> Unit = {},
-    onVideoPlayDefaultFullscreenChange: (Boolean) -> Unit = {},
-    onVideoGestureControlDisabledChange: (Boolean) -> Unit = {},
-    onVideoAutoCloseOnEndChange: (Boolean) -> Unit = {},
-    onVideoDoubleTapSeekEnabledChange: (Boolean) -> Unit = {},
     onHapticFeedbackEnabledChange: (Boolean) -> Unit = {},
     onLikeFailureToastEnabledChange: (Boolean) -> Unit = {},
     onCommentThreadTimeFirstChange: (Boolean) -> Unit = {},
@@ -107,20 +87,8 @@ fun ReadingHabitsScreen(
     onRecordHotSearchHistoryChange: (Boolean) -> Unit = {},
     previewHotComments: Boolean = false,
     onPreviewHotCommentsChange: (Boolean) -> Unit = {},
-    disableVideoAutoRotate: Boolean = false,
-    onDisableVideoAutoRotateChange: (Boolean) -> Unit = {},
-    hideMediaTopBarByDefault: Boolean = false,
-    onHideMediaTopBarByDefaultChange: (Boolean) -> Unit = {},
-    onOpenThemeStyle: () -> Unit = {},
 ) {
     val selectedBadges = parseBadgeReminderTypes(state.badgeReminderTypes)
-    val reselectOptions = HomeTabReselectAction.entries.map { action ->
-        SettingsChoiceOption(
-            value = action,
-            label = action.label,
-            testTag = "home_tab_reselect_option_${action.name}",
-        )
-    }
     val badgeReminderOptions = BadgeReminderType.entries.map { type ->
         SettingsChoiceOption(
             value = type,
@@ -230,15 +198,6 @@ fun ReadingHabitsScreen(
                         switchTestTag = "toggle_auto_refresh_on_group_switch",
                         modifier = Modifier.testTag("row_auto_refresh_on_group_switch"),
                     )
-                    RippoSectionDivider()
-                    SettingsSingleChoiceRow(
-                        title = "重复点击首页 Tab 行为",
-                        options = reselectOptions,
-                        selectedValue = state.homeTabReselectAction,
-                        dialogTestTag = "dialog_home_tab_reselect_action",
-                        onSelect = onHomeTabReselectActionChange,
-                        modifier = Modifier.testTag("row_home_tab_reselect_action"),
-                    )
                 }
             }
 
@@ -290,67 +249,6 @@ fun ReadingHabitsScreen(
                         onCheckedChange = onPreviewHotCommentsChange,
                         switchTestTag = "toggle_preview_hot_comments",
                         modifier = Modifier.testTag("row_preview_hot_comments"),
-                    )
-                }
-            }
-
-            item {
-                RippoSectionGroup(
-                    title = "视频播放",
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) {
-                    SettingsToggleRow(
-                        title = "视频播放默认全屏",
-                        subtitle = "打开视频播放器时自动进入全屏播放模式",
-                        checked = state.videoPlayDefaultFullscreen,
-                        onCheckedChange = onVideoPlayDefaultFullscreenChange,
-                        switchTestTag = "toggle_video_play_default_fullscreen",
-                        modifier = Modifier.testTag("row_video_play_default_fullscreen"),
-                    )
-                    RippoSectionDivider()
-                    SettingsToggleRow(
-                        title = "禁止视频手势控制",
-                        subtitle = "关闭播放器内的亮度 / 音量 / 进度滑动手势，防止误触",
-                        checked = state.videoGestureControlDisabled,
-                        onCheckedChange = onVideoGestureControlDisabledChange,
-                        switchTestTag = "toggle_video_gesture_control_disabled",
-                        modifier = Modifier.testTag("row_video_gesture_control_disabled"),
-                    )
-                    RippoSectionDivider()
-                    SettingsToggleRow(
-                        title = "视频播放完毕后自动关闭",
-                        subtitle = "视频自然播放结束后自动退出播放器",
-                        checked = state.videoAutoCloseOnEnd,
-                        onCheckedChange = onVideoAutoCloseOnEndChange,
-                        switchTestTag = "toggle_video_auto_close_on_end",
-                        modifier = Modifier.testTag("row_video_auto_close_on_end"),
-                    )
-                    RippoSectionDivider()
-                    SettingsToggleRow(
-                        title = "双击分区快进 / 快退",
-                        subtitle = "左 1/3 后退 5 秒、中 1/3 播放/暂停、右 1/3 前进 5 秒",
-                        checked = state.videoDoubleTapSeekEnabled,
-                        onCheckedChange = onVideoDoubleTapSeekEnabledChange,
-                        switchTestTag = "toggle_video_double_tap_seek_enabled",
-                        modifier = Modifier.testTag("row_video_double_tap_seek_enabled"),
-                    )
-                    RippoSectionDivider()
-                    SettingsToggleRow(
-                        title = "禁用视频自动旋转",
-                        subtitle = "关闭随设备倾斜自动横竖屏，保留底栏手动全屏旋转按钮",
-                        checked = disableVideoAutoRotate,
-                        onCheckedChange = onDisableVideoAutoRotateChange,
-                        switchTestTag = "toggle_disable_video_auto_rotate",
-                        modifier = Modifier.testTag("row_disable_video_auto_rotate"),
-                    )
-                    RippoSectionDivider()
-                    SettingsToggleRow(
-                        title = "看图/视频默认隐藏顶栏",
-                        subtitle = "打开图片或视频时默认隐去顶栏与工具条，单击屏幕呼出",
-                        checked = hideMediaTopBarByDefault,
-                        onCheckedChange = onHideMediaTopBarByDefaultChange,
-                        switchTestTag = "toggle_hide_media_top_bar_by_default",
-                        modifier = Modifier.testTag("row_hide_media_top_bar_by_default"),
                     )
                 }
             }

@@ -1,58 +1,31 @@
 package dev.rippo.app.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.rippo.app.core.icons.RippoIcons
+import dev.rippo.app.core.designsystem.RippoSectionDivider
+import dev.rippo.app.core.designsystem.RippoSectionGroup
+import dev.rippo.app.core.designsystem.RippoSliderRow
 import dev.rippo.app.core.theme.RIPPO_DEFAULT_LINE_HEIGHT_MULTIPLIER
-import dev.rippo.app.core.theme.RippoTheme
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
 import dev.rippo.app.core.theme.RippoAccentPalette
+import dev.rippo.app.core.theme.RippoTheme
 import dev.rippo.app.core.theme.rippoAccentPaletteByName
 import dev.rippo.app.domain.model.DensityMode
 import dev.rippo.app.domain.model.IpLocationPosition
@@ -106,7 +79,29 @@ private val DENSITY_MODE_LABELS = listOf("紧凑", "标准", "舒适")
 private val POST_AVATAR_STYLE_OPTIONS = listOf("CIRCLE", "ROUNDED", "HIDDEN")
 private val POST_AVATAR_STYLE_LABELS = listOf("圆形", "圆角方形", "隐藏")
 private val IP_LOCATION_POSITION_OPTIONS = IpLocationPosition.entries.toList()
-private val IP_LOCATION_POSITION_LABELS = IP_LOCATION_POSITION_OPTIONS.map { it.label }
+
+// 统一设置组件使用的选项模型：保留既有 dialog option testTag 与回调语义。
+private val APPEARANCE_AVATAR_STYLE_OPTIONS = POST_AVATAR_STYLE_OPTIONS.mapIndexed { index, value ->
+    SettingsChoiceOption(
+        value = value,
+        label = POST_AVATAR_STYLE_LABELS[index],
+        testTag = "dialog_option_avatar_style_$index",
+    )
+}
+private val APPEARANCE_DENSITY_OPTIONS = DENSITY_MODE_OPTIONS.mapIndexed { index, value ->
+    SettingsChoiceOption(
+        value = value,
+        label = DENSITY_MODE_LABELS[index],
+        testTag = "dialog_option_density_$index",
+    )
+}
+private val APPEARANCE_IP_LOCATION_OPTIONS = IP_LOCATION_POSITION_OPTIONS.mapIndexed { index, value ->
+    SettingsChoiceOption(
+        value = value,
+        label = value.label,
+        testTag = "dialog_option_ip_location_$index",
+    )
+}
 
 /** fontScale（基准 1.0f = 15sp） -> 滑杆展示字号（13..22 pt）。 */
 internal fun appearanceFontSizeSpFromScale(fontScale: Float): Float =
@@ -160,9 +155,6 @@ fun AppearanceSettingsScreen(
 ) {
     val tokens = LocalRippoThemeTokens.current
     var previewIpLocationPosition by remember(ipLocationPosition) { mutableStateOf(ipLocationPosition) }
-    var showAvatarDialog by remember { mutableStateOf(false) }
-    var showDensityDialog by remember { mutableStateOf(false) }
-    var showIpLocationDialog by remember { mutableStateOf(false) }
 
     val fontSizeSp = appearanceFontSizeSpFromScale(preferences.fontScale)
     val fontSizePtLabel = "${fontSizeSp.roundToInt()} pt"
@@ -173,7 +165,8 @@ fun AppearanceSettingsScreen(
         .indexOfFirst { it.equals(preferences.postAvatarStyle.trim(), ignoreCase = true) }
         .coerceAtLeast(0)
     val densityIndex = DENSITY_MODE_OPTIONS.indexOf(preferences.densityMode).coerceAtLeast(0)
-    val ipLocationIndex = IP_LOCATION_POSITION_OPTIONS.indexOf(previewIpLocationPosition).coerceAtLeast(0)
+    val selectedAvatarStyle = POST_AVATAR_STYLE_OPTIONS[avatarStyleIndex]
+    val selectedDensityMode = DENSITY_MODE_OPTIONS[densityIndex]
 
     SettingsScaffold(
         title = "字体与卡片样式",
@@ -204,41 +197,46 @@ fun AppearanceSettingsScreen(
                     .background(tokens.canvas),
             ) {
                 item(key = "appearance_font_and_card_core") {
-                    AppearanceSectionCard(title = "基础样式") {
-                        AppearanceSliderRow(
+                    RippoSectionGroup(
+                        title = "基础样式",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        RippoSliderRow(
                             title = "微博字体大小调整",
                             value = fontSizeSp,
-                            valueRange = APPEARANCE_MIN_FONT_SIZE_SP..APPEARANCE_MAX_FONT_SIZE_SP,
-                            steps = 8,
-                            valueText = fontSizePtLabel,
                             onValueChange = { sp ->
                                 onFontScaleChange(appearanceFontScaleFromSizeSp(sp.roundToInt().toFloat()))
                             },
+                            valueRange = APPEARANCE_MIN_FONT_SIZE_SP..APPEARANCE_MAX_FONT_SIZE_SP,
+                            valueText = fontSizePtLabel,
+                            steps = 8,
                             modifier = Modifier.testTag("slider_font_scale"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceSliderRow(
+                        RippoSectionDivider()
+                        RippoSliderRow(
                             title = "微博字体行距调整",
                             value = lineSpacing,
-                            valueRange = APPEARANCE_MIN_LINE_SPACING..APPEARANCE_MAX_LINE_SPACING,
-                            steps = 9,
-                            valueText = lineSpacingLabel,
                             onValueChange = { extra ->
                                 onLineHeightChange(
                                     appearanceLineHeightMultiplierFromSpacing(extra.roundToInt().toFloat())
                                 )
                             },
+                            valueRange = APPEARANCE_MIN_LINE_SPACING..APPEARANCE_MAX_LINE_SPACING,
+                            valueText = lineSpacingLabel,
+                            steps = 9,
                             modifier = Modifier.testTag("slider_line_height"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceChoiceRow(
+                        RippoSectionDivider()
+                        SettingsSingleChoiceRow(
                             title = "调整头像样式",
-                            selectedLabel = POST_AVATAR_STYLE_LABELS[avatarStyleIndex],
-                            onClick = { showAvatarDialog = true },
+                            options = APPEARANCE_AVATAR_STYLE_OPTIONS,
+                            selectedValue = selectedAvatarStyle,
+                            onSelect = { onPostAvatarStyleChange(it) },
+                            dialogTestTag = "dialog_post_avatar_style",
                             modifier = Modifier.testTag("row_post_avatar_style"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "微博使用卡片风格",
                             subtitle = "圆角分组卡片；关闭为紧凑平铺细分割线",
                             checked = preferences.postCardStyle,
@@ -246,8 +244,8 @@ fun AppearanceSettingsScreen(
                             switchTestTag = "toggle_post_card_style",
                             modifier = Modifier.testTag("row_post_card_style"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "微博名字后面显示图标",
                             subtitle = "总控认证 V 标与 VIP / SVIP / VVIP 徽标",
                             checked = preferences.showPostNameIcons,
@@ -259,42 +257,55 @@ fun AppearanceSettingsScreen(
                 }
 
                 item(key = "appearance_theme_density_group") {
-                    AppearanceSectionCard(title = "密度") {
-                        AppearanceChoiceRow(
+                    RippoSectionGroup(
+                        title = "密度",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        SettingsSingleChoiceRow(
                             title = "信息流密度",
-                            selectedLabel = DENSITY_MODE_LABELS[densityIndex],
-                            onClick = { showDensityDialog = true },
+                            options = APPEARANCE_DENSITY_OPTIONS,
+                            selectedValue = selectedDensityMode,
+                            onSelect = { onDensityModeChange(it) },
+                            dialogTestTag = "dialog_density_mode",
                             modifier = Modifier.testTag("row_density_mode"),
                         )
                     }
                 }
 
                 item(key = "appearance_meta_group") {
-                    AppearanceSectionCard(title = "卡片元信息与操作栏") {
-                        AppearanceChoiceRow(
+                    RippoSectionGroup(
+                        title = "卡片元信息与操作栏",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        SettingsSingleChoiceRow(
                             title = "IP 属地显示位置",
-                            selectedLabel = IP_LOCATION_POSITION_LABELS[ipLocationIndex],
-                            onClick = { showIpLocationDialog = true },
+                            options = APPEARANCE_IP_LOCATION_OPTIONS,
+                            selectedValue = previewIpLocationPosition,
+                            onSelect = { next ->
+                                previewIpLocationPosition = next
+                                onIpLocationPositionChange(next)
+                            },
+                            dialogTestTag = "dialog_ip_location_position",
                             modifier = Modifier.testTag("row_ip_location_position"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "显示绝对时间",
                             subtitle = "显示具体发布时间，关闭则显示相对时间",
                             checked = preferences.showAbsoluteTime,
                             onCheckedChange = onShowAbsoluteTimeChange,
                             modifier = Modifier.testTag("toggle_absolute_time"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "显示来源小尾巴",
                             subtitle = "在微博头栏显示客户端来源",
                             checked = preferences.showSourceTail,
                             onCheckedChange = onShowSourceTailChange,
                             modifier = Modifier.testTag("toggle_source_tail"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "微博显示选项按钮",
                             subtitle = "关闭后隐藏卡片底部转评赞操作条",
                             checked = preferences.showPostActionButtons,
@@ -302,8 +313,8 @@ fun AppearanceSettingsScreen(
                             switchTestTag = "toggle_show_post_action_buttons",
                             modifier = Modifier.testTag("row_show_post_action_buttons"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "同时显示微博收藏按钮",
                             subtitle = "在卡片底部同时显示收藏按钮",
                             checked = preferences.showPostFavoriteButton,
@@ -315,8 +326,11 @@ fun AppearanceSettingsScreen(
                 }
 
                 item(key = "appearance_layout_advanced_group") {
-                    AppearanceSectionCard(title = "排版进阶") {
-                        AppearanceToggleRow(
+                    RippoSectionGroup(
+                        title = "排版进阶",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        SettingsToggleRow(
                             title = "微博左侧保留空白空间",
                             subtitle = "正文与媒体对齐昵称列，经典缩进排版",
                             checked = preferences.postLeftIndent,
@@ -324,8 +338,8 @@ fun AppearanceSettingsScreen(
                             switchTestTag = "toggle_post_left_indent",
                             modifier = Modifier.testTag("row_post_left_indent"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "微博名字加粗",
                             subtitle = "昵称使用更醒目的粗体字重",
                             checked = preferences.postNameBold,
@@ -333,8 +347,8 @@ fun AppearanceSettingsScreen(
                             switchTestTag = "toggle_post_name_bold",
                             modifier = Modifier.testTag("row_post_name_bold"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "微博名字跟随主题颜色",
                             subtitle = "使用当前主题强调色突出昵称",
                             checked = preferences.postNameFollowsTheme,
@@ -342,8 +356,8 @@ fun AppearanceSettingsScreen(
                             switchTestTag = "toggle_post_name_follows_theme",
                             modifier = Modifier.testTag("row_post_name_follows_theme"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "同时显示备注和名字",
                             subtitle = "存在备注时显示为「备注 (原名)」",
                             checked = preferences.showRemarkWithName,
@@ -351,8 +365,8 @@ fun AppearanceSettingsScreen(
                             switchTestTag = "toggle_show_remark_with_name",
                             modifier = Modifier.testTag("row_show_remark_with_name"),
                         )
-                        AppearanceRowDivider()
-                        AppearanceToggleRow(
+                        RippoSectionDivider()
+                        SettingsToggleRow(
                             title = "使用卡片风格的分割线",
                             subtitle = "内缩圆角细线，替代默认全宽分割线",
                             checked = preferences.cardStyleDivider,
@@ -364,53 +378,6 @@ fun AppearanceSettingsScreen(
                 }
             }
         }
-    }
-
-    if (showAvatarDialog) {
-        AppearanceSingleChoiceDialog(
-            title = "调整头像样式",
-            options = POST_AVATAR_STYLE_LABELS,
-            selectedIndex = avatarStyleIndex,
-            optionTagPrefix = "dialog_option_avatar_style_",
-            onSelect = { index ->
-                onPostAvatarStyleChange(POST_AVATAR_STYLE_OPTIONS[index])
-                showAvatarDialog = false
-            },
-            onDismiss = { showAvatarDialog = false },
-            dialogTestTag = "dialog_post_avatar_style",
-        )
-    }
-
-    if (showDensityDialog) {
-        AppearanceSingleChoiceDialog(
-            title = "信息流密度",
-            options = DENSITY_MODE_LABELS,
-            selectedIndex = densityIndex,
-            optionTagPrefix = "dialog_option_density_",
-            onSelect = { index ->
-                onDensityModeChange(DENSITY_MODE_OPTIONS[index])
-                showDensityDialog = false
-            },
-            onDismiss = { showDensityDialog = false },
-            dialogTestTag = "dialog_density_mode",
-        )
-    }
-
-    if (showIpLocationDialog) {
-        AppearanceSingleChoiceDialog(
-            title = "IP 属地显示位置",
-            options = IP_LOCATION_POSITION_LABELS,
-            selectedIndex = ipLocationIndex,
-            optionTagPrefix = "dialog_option_ip_location_",
-            onSelect = { index ->
-                val next = IP_LOCATION_POSITION_OPTIONS[index]
-                previewIpLocationPosition = next
-                onIpLocationPositionChange(next)
-                showIpLocationDialog = false
-            },
-            onDismiss = { showIpLocationDialog = false },
-            dialogTestTag = "dialog_ip_location_position",
-        )
     }
 }
 
@@ -465,328 +432,4 @@ private fun AppearanceLivePreview(
             }
         }
     }
-}
-
-@Composable
-private fun AppearanceSectionCard(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    val tokens = LocalRippoThemeTokens.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = tokens.textSecondary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = tokens.cardSurface,
-            tonalElevation = 0.dp,
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                content()
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppearanceRowDivider() {
-    val tokens = LocalRippoThemeTokens.current
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        thickness = 0.5.dp,
-        color = tokens.hairline,
-    )
-}
-
-@Composable
-private fun AppearanceSliderRow(
-    title: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    valueText: String,
-    onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalRippoThemeTokens.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-            color = tokens.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = valueText,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 13.sp,
-                fontFeatureSettings = "tnum",
-            ),
-            color = tokens.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            colors = SliderDefaults.colors(
-                thumbColor = tokens.accent,
-                activeTrackColor = tokens.accent,
-                inactiveTrackColor = tokens.surfaceHigh,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun AppearanceChoiceRow(
-    title: String,
-    selectedLabel: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalRippoThemeTokens.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .semantics { role = Role.Button }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                color = tokens.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = selectedLabel,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                color = tokens.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            imageVector = RippoIcons.ChevronRight,
-            contentDescription = null,
-            tint = tokens.textTertiary,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun AppearanceNavRow(
-    title: String,
-    subtitle: String,
-    value: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalRippoThemeTokens.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .semantics { role = Role.Button }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                color = tokens.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                color = tokens.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (value.isNotBlank()) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                color = tokens.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(tokens.surfaceHigh)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-        Icon(
-            imageVector = RippoIcons.ChevronRight,
-            contentDescription = null,
-            tint = tokens.textTertiary,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun AppearanceToggleRow(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    switchTestTag: String? = null,
-) {
-    val tokens = LocalRippoThemeTokens.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = if (subtitle.isNullOrBlank()) 56.dp else 60.dp)
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                color = tokens.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = tokens.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = tokens.accent,
-                checkedBorderColor = tokens.accent,
-                uncheckedThumbColor = tokens.textSecondary,
-                uncheckedTrackColor = tokens.surfaceHigh,
-                uncheckedBorderColor = tokens.outline,
-            ),
-            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
-        )
-    }
-}
-
-@Composable
-private fun AppearanceSingleChoiceDialog(
-    title: String,
-    options: List<String>,
-    selectedIndex: Int,
-    optionTagPrefix: String,
-    onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
-    dialogTestTag: String,
-) {
-    val tokens = LocalRippoThemeTokens.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = tokens.cardSurface,
-        titleContentColor = tokens.textPrimary,
-        textContentColor = tokens.textPrimary,
-        modifier = Modifier.testTag(dialogTestTag),
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = tokens.textPrimary,
-            )
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, label ->
-                    val selected = index == selectedIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelect(index) }
-                            .padding(horizontal = 4.dp, vertical = 6.dp)
-                            .testTag("$optionTagPrefix$index"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = tokens.accent,
-                                unselectedColor = tokens.textSecondary,
-                            ),
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 15.5.sp,
-                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                            ),
-                            color = if (selected) tokens.accent else tokens.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消", color = tokens.textSecondary)
-            }
-        },
-    )
 }

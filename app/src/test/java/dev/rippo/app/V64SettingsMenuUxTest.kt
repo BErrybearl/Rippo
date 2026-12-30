@@ -225,6 +225,7 @@ class V64SettingsMenuUxTest {
     @Test
     fun navigationSettings_allSelectorsUsePopupMenus() {
         var latestPrefs = RippoPreferencesState()
+        var reselect = HomeTabReselectAction.SCROLL_TO_TOP
 
         composeRule.setContent {
             RippoTheme(themeMode = UiThemeMode.LIGHT) {
@@ -234,10 +235,11 @@ class V64SettingsMenuUxTest {
                     onVisibleTabsChange = { prefs = prefs.copy(visibleTabs = it); latestPrefs = prefs },
                     onStartupTabChange = { prefs = prefs.copy(startupTab = it); latestPrefs = prefs },
                     onDoubleTapHomeRefreshChange = {},
-                    onAutoHideTopBarChange = {},
                     onNavBarModeChange = { prefs = prefs.copy(navBarMode = it); latestPrefs = prefs },
                     onHomeFabModeChange = { prefs = prefs.copy(homeFabMode = it); latestPrefs = prefs },
                     onDrawerCoverStyleChange = { prefs = prefs.copy(drawerCoverStyle = it); latestPrefs = prefs },
+                    homeTabReselectAction = reselect,
+                    onHomeTabReselectActionChange = { reselect = it },
                     onBack = {},
                 )
             }
@@ -258,14 +260,21 @@ class V64SettingsMenuUxTest {
         scrollAndOpen("navigation_settings_list", "row_home_fab_mode", "dialog_home_fab_mode")
         composeRule.onNodeWithTag("home_fab_mode_option_COMPOSE").performClick()
         assertEquals("COMPOSE", latestPrefs.homeFabMode)
-
         // Check airy row height on single-choice row (subtitle present -> >= 60dp).
         composeRule.onNodeWithTag("row_home_fab_mode").assertHeightIsAtLeast(SettingsRowSubtitleMinHeight)
+
+        // 首页 Tab 重复点击行为（R2-5 自阅读习惯迁入「手势与滚动」）。
+        scrollAndOpen(
+            "navigation_settings_list",
+            "row_home_tab_reselect_action",
+            "dialog_home_tab_reselect_action",
+        )
+        composeRule.onNodeWithTag("home_tab_reselect_option_REFRESH").performClick()
+        assertEquals(HomeTabReselectAction.REFRESH, reselect)
     }
 
     @Test
     fun readingHabits_usesPopupMenus_andAiryHeights() {
-        var reselect = HomeTabReselectAction.SCROLL_TO_TOP
         var badges = "COMMENTS,MENTIONS,LIKES"
 
         composeRule.setContent {
@@ -274,10 +283,6 @@ class V64SettingsMenuUxTest {
                 ReadingHabitsScreen(
                     state = readingState,
                     onBack = {},
-                    onHomeTabReselectActionChange = {
-                        reselect = it
-                        readingState = readingState.copy(homeTabReselectAction = it)
-                    },
                     onBadgeReminderTypesChange = {
                         badges = it
                         readingState = readingState.copy(badgeReminderTypes = it)
@@ -285,10 +290,6 @@ class V64SettingsMenuUxTest {
                 )
             }
         }
-
-        scrollAndOpen("reading_habits_list", "row_home_tab_reselect_action", "dialog_home_tab_reselect_action")
-        composeRule.onNodeWithTag("home_tab_reselect_option_REFRESH").performClick()
-        assertEquals(HomeTabReselectAction.REFRESH, reselect)
 
         // Inline multi-select chip wall is gone; opens checkbox dialog instead.
         composeRule.onNodeWithTag("badge_reminder_types_row").assertDoesNotExist()

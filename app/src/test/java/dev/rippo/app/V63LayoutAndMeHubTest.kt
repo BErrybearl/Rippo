@@ -85,7 +85,6 @@ class V63LayoutAndMeHubTest {
                     onVisibleTabsChange = { prefs = prefs.copy(visibleTabs = it); latestPrefs = prefs },
                     onStartupTabChange = { prefs = prefs.copy(startupTab = it); latestPrefs = prefs },
                     onDoubleTapHomeRefreshChange = { prefs = prefs.copy(doubleTapHomeRefresh = it); latestPrefs = prefs },
-                    onAutoHideTopBarChange = { prefs = prefs.copy(autoHideTopBar = it); latestPrefs = prefs },
                     onBack = {},
                     onNavBarModeChange = { prefs = prefs.copy(navBarMode = it); latestPrefs = prefs },
                     onHideNavBarOnScrollChange = { prefs = prefs.copy(hideNavBarOnScroll = it); latestPrefs = prefs },

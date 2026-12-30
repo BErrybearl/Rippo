@@ -88,6 +88,12 @@ class Wave5SettingsCoreScreensTest {
         var commentImages: String? = null
         var uploadQuality: String? = null
         var improveLarge: Boolean? = null
+        var defaultFullscreen: Boolean? = null
+        var gestureDisabled: Boolean? = null
+        var autoCloseOnEnd: Boolean? = null
+        var doubleTapSeek: Boolean? = null
+        var disableVideoAutoRotate: Boolean? = null
+        var hideMediaTopBar: Boolean? = null
 
         composeRule.setContent {
             MaterialTheme {
@@ -105,6 +111,12 @@ class Wave5SettingsCoreScreensTest {
                     onDisplayCommentImagesChange = { commentImages = it },
                     onUploadImageQualityChange = { uploadQuality = it },
                     onImproveLargeImageQualityChange = { improveLarge = it },
+                    onVideoPlayDefaultFullscreenChange = { defaultFullscreen = it },
+                    onVideoGestureControlDisabledChange = { gestureDisabled = it },
+                    onVideoAutoCloseOnEndChange = { autoCloseOnEnd = it },
+                    onVideoDoubleTapSeekEnabledChange = { doubleTapSeek = it },
+                    onDisableVideoAutoRotateChange = { disableVideoAutoRotate = it },
+                    onHideMediaTopBarByDefaultChange = { hideMediaTopBar = it },
                 )
             }
         }
@@ -123,6 +135,20 @@ class Wave5SettingsCoreScreensTest {
 
         scrollAndClick("media_settings_list", "toggle_improve_large_image_quality")
         assertEquals(true, improveLarge)
+
+        // R2-5：视频播放组迁入媒体分类。
+        scrollAndClick("media_settings_list", "toggle_video_play_default_fullscreen")
+        scrollAndClick("media_settings_list", "toggle_video_gesture_control_disabled")
+        scrollAndClick("media_settings_list", "toggle_video_auto_close_on_end")
+        scrollAndClick("media_settings_list", "toggle_video_double_tap_seek_enabled")
+        scrollAndClick("media_settings_list", "toggle_disable_video_auto_rotate")
+        scrollAndClick("media_settings_list", "toggle_hide_media_top_bar_by_default")
+        assertEquals(true, defaultFullscreen)
+        assertEquals(true, gestureDisabled)
+        assertEquals(true, autoCloseOnEnd)
+        assertEquals(false, doubleTapSeek)
+        assertEquals(true, disableVideoAutoRotate)
+        assertEquals(true, hideMediaTopBar)
     }
 
     @Test
@@ -152,10 +178,6 @@ class Wave5SettingsCoreScreensTest {
 
     @Test
     fun readingHabitsScreen_wave5eControlsAndBadges_fireCallbacks() {
-        var defaultFullscreen: Boolean? = null
-        var gestureDisabled: Boolean? = null
-        var autoCloseOnEnd: Boolean? = null
-        var doubleTapSeek: Boolean? = null
         var hapticEnabled: Boolean? = null
         var likeFailureToast: Boolean? = null
         var threadTimeFirst: Boolean? = null
@@ -172,10 +194,6 @@ class Wave5SettingsCoreScreensTest {
                 ReadingHabitsScreen(
                     state = ReadingHabitsUiState(badgeReminderTypes = "COMMENTS,MENTIONS,LIKES"),
                     onBack = {},
-                    onVideoPlayDefaultFullscreenChange = { defaultFullscreen = it },
-                    onVideoGestureControlDisabledChange = { gestureDisabled = it },
-                    onVideoAutoCloseOnEndChange = { autoCloseOnEnd = it },
-                    onVideoDoubleTapSeekEnabledChange = { doubleTapSeek = it },
                     onHapticFeedbackEnabledChange = { hapticEnabled = it },
                     onLikeFailureToastEnabledChange = { likeFailureToast = it },
                     onCommentThreadTimeFirstChange = { threadTimeFirst = it },
@@ -198,10 +216,6 @@ class Wave5SettingsCoreScreensTest {
         scrollAndClick("reading_habits_list", "toggle_comment_thread_time_first")
         scrollAndClick("reading_habits_list", "toggle_detail_tab_swipe_enabled")
         scrollAndClick("reading_habits_list", "toggle_preview_hot_comments")
-        scrollAndClick("reading_habits_list", "toggle_video_play_default_fullscreen")
-        scrollAndClick("reading_habits_list", "toggle_video_gesture_control_disabled")
-        scrollAndClick("reading_habits_list", "toggle_video_auto_close_on_end")
-        scrollAndClick("reading_habits_list", "toggle_video_double_tap_seek_enabled")
         scrollAndClick("reading_habits_list", "toggle_direct_message_enter_to_send")
         scrollAndClick("reading_habits_list", "toggle_block_subscription_messages")
         scrollAndClick("reading_habits_list", "toggle_haptic_feedback_enabled")
@@ -212,10 +226,6 @@ class Wave5SettingsCoreScreensTest {
         assertEquals(true, threadTimeFirst)
         assertEquals(true, detailTabSwipe)
         assertEquals(true, previewHotComments)
-        assertEquals(true, defaultFullscreen)
-        assertEquals(true, gestureDisabled)
-        assertEquals(true, autoCloseOnEnd)
-        assertEquals(false, doubleTapSeek)
         assertEquals(true, enterToSend)
         assertEquals(true, blockSub)
         assertEquals(false, hapticEnabled)

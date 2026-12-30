@@ -59,7 +59,6 @@ class Wave5StyleNavScreensTest {
                         latestPrefs = prefs
                     },
                     onDoubleTapHomeRefreshChange = {},
-                    onAutoHideTopBarChange = {},
                     onBottomTabShowDiscoverChange = { discoverEvents.add(it) },
                     onBottomTabShowProfileChange = { profileEvents.add(it) },
                     onBack = {},
@@ -94,7 +93,6 @@ class Wave5StyleNavScreensTest {
                     onVisibleTabsChange = {},
                     onStartupTabChange = {},
                     onDoubleTapHomeRefreshChange = {},
-                    onAutoHideTopBarChange = {},
                     onDrawerCoverStyleChange = {
                         selectedCover = it
                         prefs = prefs.copy(drawerCoverStyle = it)

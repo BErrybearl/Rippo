@@ -439,7 +439,6 @@ class RippoBarsW2Test {
                     onVisibleTabsChange = {},
                     onStartupTabChange = { _: BottomTab -> },
                     onDoubleTapHomeRefreshChange = {},
-                    onAutoHideTopBarChange = {},
                     onBottomBarIconOnlyChange = { enabled ->
                         prefs = prefs.copy(bottomBarIconOnly = enabled)
                         latestPrefs = prefs

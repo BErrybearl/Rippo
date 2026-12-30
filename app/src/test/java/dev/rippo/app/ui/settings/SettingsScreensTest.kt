@@ -145,10 +145,6 @@ class SettingsScreensTest {
                         prefs = prefs.copy(doubleTapHomeRefresh = it)
                         latestPrefs = prefs
                     },
-                    onAutoHideTopBarChange = {
-                        prefs = prefs.copy(autoHideTopBar = it)
-                        latestPrefs = prefs
-                    },
                     onBack = {}
                 )
             }
