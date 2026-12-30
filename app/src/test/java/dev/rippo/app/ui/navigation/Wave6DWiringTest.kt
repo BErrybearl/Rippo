@@ -16,7 +16,7 @@ class Wave6DWiringTest {
 
     @Test
     fun cardCommentClickEntries_allOpenPostDetailWithFocusComments() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navSource()
         val compactNav = nav.replace(Regex("\\s+"), " ")
 
         assertFalse(
@@ -42,15 +42,15 @@ class Wave6DWiringTest {
 
     @Test
     fun userProfileSuperTopicAndSearchCards_wireCommentClickToFocusComments() {
-        val compactNav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt").replace(Regex("\\s+"), " ")
+        val compactNav = navSource().replace(Regex("\\s+"), " ")
         val commentWiring =
             "onCommentClick = { post -> pushRoute(RippoRoute.PostDetail(post, focusComments = true)) }"
         val focusCommentsOnEnter = "PostDetail(post, focusComments = true)"
 
         listOf(
-            "is RippoRoute.DiscoverSearch ->",
-            "is RippoRoute.UserProfile ->",
-            "is RippoRoute.SuperTopicFeed ->",
+            "fun DiscoverSearchRouteBody(",
+            "fun UserProfileRouteBody(",
+            "fun SuperTopicFeedRouteBody(",
         ).forEach { marker ->
             val block = routeBlock(compactNav, marker)
             assertTrue("$marker 应将卡片评论图标接到 focusComments=true", block.contains(commentWiring))
@@ -61,13 +61,14 @@ class Wave6DWiringTest {
     private fun routeBlock(compactNav: String, marker: String): String {
         val start = compactNav.indexOf(marker)
         assertTrue("缺少路由块 $marker", start >= 0)
-        val next = compactNav.indexOf("is RippoRoute.", start + marker.length)
+        // R3-5：路由内容拆为独立 @Composable 函数，按下一个 @Composable 作为块边界。
+        val next = compactNav.indexOf("@Composable", start + marker.length)
         return compactNav.substring(start, if (next > start) next else compactNav.length)
     }
 
     @Test
     fun postDetailRoute_wiresFocusCommentsAndPreferenceToScreen() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navSource()
         val compactNav = nav.replace(Regex("\\s+"), " ")
 
         assertTrue(nav.contains("focusCommentsOnEnter = route.focusComments"))
@@ -83,7 +84,7 @@ class Wave6DWiringTest {
 
     @Test
     fun composeRoute_wiresDualTogglesAndExplicitFailureMessage() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navSource()
         assertTrue(nav.contains("onAlsoCommentChange = { composeViewModel.setAlsoComment(it) }"))
         assertTrue(nav.contains("onAlsoRepostChange = { composeViewModel.setAlsoRepost(it) }"))
         assertTrue(nav.contains("submitErrorMessage = (submitStatus as? ComposeSubmitStatus.Failed)?.message"))
@@ -130,6 +131,17 @@ class Wave6DWiringTest {
 
     private fun mainSource(relativePath: String): String =
         File(mainSourceDir(), relativePath).readText(Charsets.UTF_8)
+
+    /** R3-5：导航实现拆分到 RippoRoute.kt / RippoNavigator.kt / routes 目录，校验时合并读取。 */
+    private fun navSource(): String {
+        val root = File(mainSourceDir(), "dev/rippo/app/ui/navigation")
+        val base = listOf("RippoNavGraph.kt", "RippoRoute.kt", "RippoNavigator.kt").map { File(root, it) }
+        val routes = File(root, "routes")
+            .listFiles { file -> file.isFile && file.extension == "kt" }
+            .orEmpty()
+            .sortedBy { it.name }
+        return (base + routes).joinToString("\n") { it.readText(Charsets.UTF_8) }
+    }
 
     private fun mainSourceDir(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile

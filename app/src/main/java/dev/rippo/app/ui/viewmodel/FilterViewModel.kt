@@ -76,6 +76,15 @@ class FilterViewModel(
         onPreferencesChanged(preferences)
     }
 
+    /**
+     * R3-5：从外部状态源（DataStore / 壳层传入偏好）单向同步到 FilterViewModel，
+     * 不反向触发 [onPreferencesChanged]，避免重建或冷流首帧把偏好回写覆盖到存储。
+     */
+    fun syncPreferencesFromExternal(preferences: RippoPreferencesState) {
+        if (mutableState.value.preferences == preferences) return
+        mutableState.update { it.copy(preferences = preferences) }
+    }
+
     fun replaceFilterConfig(config: FilterConfig) {
         if (mutableState.value.filterConfig == config) return
         mutableState.update { it.copy(filterConfig = config) }

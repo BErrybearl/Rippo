@@ -48,7 +48,7 @@ class V66IntegrationWiringTest {
 
     @Test
     fun rippoNavGraph_wiresOverlayHostVisitorRecordAndAccountAndProfileCallbacks() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navigationSource()
         val compact = nav.replace(Regex("\\s+"), " ")
 
         // ImageViewer overlay host split out of navFrame / AnimatedContent.
@@ -63,7 +63,8 @@ class V66IntegrationWiringTest {
 
         // VisitorRecord route & wiring.
         assertTrue(compact.contains("data object VisitorRecord : RippoRoute"))
-        assertTrue(compact.contains("RippoRoute.VisitorRecord -> {"))
+        // R3-5：路由分支改为在 RippoRouteHost 的 when 中委派给 VisitorRecordRouteBody。
+        assertTrue(compact.contains("RippoRoute.VisitorRecord -> VisitorRecordRouteBody(env)"))
         assertTrue(compact.contains("VisitorRecordRoute("))
 
         // UserProfile DM & currentUid wiring.
@@ -202,6 +203,25 @@ class V66IntegrationWiringTest {
             dir = dir.parentFile ?: return@repeat
         }
         error("Cannot find $relativePath from ${System.getProperty("user.dir")}")
+    }
+
+    /** R3-5：导航实现拆分到 RippoRoute.kt / RippoNavigator.kt / routes 目录，校验时合并读取。 */
+    private fun navigationSource(): String {
+        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        repeat(6) {
+            val navRoot = File(dir, "app/src/main/java/dev/rippo/app/ui/navigation")
+            if (navRoot.isDirectory) {
+                val base = listOf("RippoNavGraph.kt", "RippoRoute.kt", "RippoNavigator.kt")
+                    .map { File(navRoot, it) }
+                val routes = File(navRoot, "routes")
+                    .listFiles { file -> file.isFile && file.extension == "kt" }
+                    .orEmpty()
+                    .sortedBy { it.name }
+                return (base + routes).joinToString("\n") { it.readText(Charsets.UTF_8) }
+            }
+            dir = dir.parentFile ?: return@repeat
+        }
+        error("Cannot find navigation sources from ${System.getProperty("user.dir")}")
     }
 }
 

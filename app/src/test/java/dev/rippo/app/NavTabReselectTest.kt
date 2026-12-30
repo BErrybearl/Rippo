@@ -211,7 +211,7 @@ class NavTabReselectTest {
 
     @Test
     fun rippoNavGraph_wiresSaveableTriggersAndSmartReselectForAllTabs() {
-        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val nav = navigationSource()
         val compact = nav.replace(Regex("\\s+"), " ")
 
         assertTrue(compact.contains("rememberSaveable(saver = SCROLL_TO_TOP_TRIGGERS_SAVER)"))
@@ -266,6 +266,25 @@ class NavTabReselectTest {
             dir = dir.parentFile ?: return@repeat
         }
         error("Cannot find $relativePath from ${System.getProperty("user.dir")}")
+    }
+
+    /** R3-5：导航实现拆分到 RippoRoute.kt / RippoNavigator.kt / routes 目录，校验时合并读取。 */
+    private fun navigationSource(): String {
+        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        repeat(6) {
+            val navRoot = File(dir, "app/src/main/java/dev/rippo/app/ui/navigation")
+            if (navRoot.isDirectory) {
+                val base = listOf("RippoNavGraph.kt", "RippoRoute.kt", "RippoNavigator.kt")
+                    .map { File(navRoot, it) }
+                val routes = File(navRoot, "routes")
+                    .listFiles { file -> file.isFile && file.extension == "kt" }
+                    .orEmpty()
+                    .sortedBy { it.name }
+                return (base + routes).joinToString("\n") { it.readText(Charsets.UTF_8) }
+            }
+            dir = dir.parentFile ?: return@repeat
+        }
+        error("Cannot find navigation sources from ${System.getProperty("user.dir")}")
     }
 }
 
