@@ -307,9 +307,12 @@ class V63LayoutAndMeHubTest {
         composeRule.onNodeWithContentDescription("粉丝 11").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("微博 221").assertIsDisplayed()
 
-        // 「关于」tab cards (V6.6 去重：移除重复「我的收藏」与「数据」卡，保留身份卡与「访客记录」等工具)。
-        scrollTo("profile_overview_list", "profile_about_identity_card")
+        // 头部身份区轻量收归 UID（R2-6 去重：删除「关于」里重复的身份卡，UID/性别/简介/属地随头部展示）。
+        composeRule.onNodeWithTag("profile_uid").assertIsDisplayed()
         composeRule.onNodeWithText("UID 5733607042").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_about_identity_card").assertDoesNotExist()
+
+        // 「关于」tab 直接从工具卡开始（保留「访客记录」等工具，不重复「我的收藏」与「数据」卡）。
         composeRule.onNodeWithTag("profile_entry_favorites").assertDoesNotExist()
         scrollTo("profile_overview_list", "profile_entry_visitors")
         composeRule.onNodeWithTag("profile_entry_visitors").assertIsDisplayed()

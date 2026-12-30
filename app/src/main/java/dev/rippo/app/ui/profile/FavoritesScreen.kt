@@ -41,6 +41,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,7 @@ import dev.rippo.app.core.designsystem.RippoAvatarStyle
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
 import dev.rippo.app.core.designsystem.RippoEmptyErrorStateKind
 import dev.rippo.app.core.designsystem.RippoMediaGrid
+import dev.rippo.app.core.designsystem.RippoShimmerListSkeleton
 import dev.rippo.app.core.designsystem.RippoTopBar
 import dev.rippo.app.core.richtext.WeiboRichTextParser
 import dev.rippo.app.core.theme.RippoResolvedTheme
@@ -223,10 +226,17 @@ fun FavoritesScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .semantics { contentDescription = "正在加载" }
                             .testTag("favorites_loading"),
-                        contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = tokens.accent)
+                        RippoShimmerListSkeleton(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                            rows = 6,
+                            showRank = false,
+                            showHeat = false,
+                        )
                     }
                 }
 
