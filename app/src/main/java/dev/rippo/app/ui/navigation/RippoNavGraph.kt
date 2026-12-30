@@ -60,15 +60,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -213,6 +216,7 @@ import dev.rippo.app.ui.viewmodel.ComposeViewModel
 import dev.rippo.app.ui.viewmodel.DetailViewModel
 import dev.rippo.app.ui.viewmodel.DiscoverViewModel
 import dev.rippo.app.ui.viewmodel.FeedViewModel
+import dev.rippo.app.ui.viewmodel.FollowListViewModel
 import dev.rippo.app.ui.viewmodel.resolveHomeTimelineCount
 import dev.rippo.app.ui.viewmodel.GroupFeedPageState
 import dev.rippo.app.ui.viewmodel.FilterViewModel
@@ -221,6 +225,11 @@ import dev.rippo.app.ui.viewmodel.MessageViewModel
 import dev.rippo.app.ui.viewmodel.ProfileViewModel
 import dev.rippo.app.ui.viewmodel.SessionValidityOutcome
 import dev.rippo.app.ui.viewmodel.SharedPreferencesMessageLocalStore
+import dev.rippo.app.ui.viewmodel.SuperTopicFeedViewModel
+import dev.rippo.app.ui.viewmodel.UserProfileViewModel
+import dev.rippo.app.ui.viewmodel.WeiboFollowListDataSource
+import dev.rippo.app.ui.viewmodel.WeiboSuperTopicFeedDataSource
+import dev.rippo.app.ui.viewmodel.WeiboUserProfileDataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.collectLatest
@@ -338,6 +347,79 @@ private class PostDetailRouteState(
     val tabListStates: Map<DetailTab, LazyListState> =
         DetailTab.entries.associateWith { LazyListState() }
 }
+
+/** 退出博文返回用户主页 / 关注列表 / 超话时复用同一 ViewModel 与滚动状态，消除闪加载页与回顶。 */
+private class UserProfileRouteState(
+    val viewModel: UserProfileViewModel,
+    val listState: LazyListState = LazyListState(),
+)
+
+private class FollowListRouteState(
+    val viewModel: FollowListViewModel,
+    val listState: LazyListState = LazyListState(),
+)
+
+private class SuperTopicRouteState(
+    val viewModel: SuperTopicFeedViewModel,
+    val listState: LazyListState = LazyListState(),
+)
+
+internal const val HOME_TOP_OFFSET_THRESHOLD_PX = 8
+internal const val HOME_REFRESH_DEDUP_WINDOW_MS = 400L
+
+internal data class HomeReselectPlan(
+    val shouldRefresh: Boolean,
+    val shouldScrollToTop: Boolean,
+    val shouldResetCollapse: Boolean,
+)
+
+/**
+ * 首页底栏（左1）重击决策：
+ * - 不在顶部时优先平滑回顶并展开折叠栏（仅当偏好显式为 REFRESH 时顺带刷新）；
+ * - 已在顶部时立即刷新；
+ * - 双击手势遵循 doubleTapHomeRefresh 开关，并配合 [shouldFireDedupedRefresh] 去重。
+ */
+internal fun resolveHomeReselectPlan(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int,
+    homeTabReselectAction: String,
+    fromDoubleTap: Boolean = false,
+    doubleTapHomeRefresh: Boolean = true,
+): HomeReselectPlan {
+    val isAtTop = firstVisibleItemIndex == 0 &&
+        firstVisibleItemScrollOffset <= HOME_TOP_OFFSET_THRESHOLD_PX
+    if (fromDoubleTap) {
+        return HomeReselectPlan(
+            shouldRefresh = doubleTapHomeRefresh,
+            shouldScrollToTop = !isAtTop,
+            shouldResetCollapse = !isAtTop,
+        )
+    }
+    return HomeReselectPlan(
+        shouldRefresh = isAtTop || homeTabReselectAction == "REFRESH",
+        shouldScrollToTop = !isAtTop,
+        shouldResetCollapse = !isAtTop,
+    )
+}
+
+internal fun shouldFireDedupedRefresh(
+    lastTriggerMs: Long,
+    nowMs: Long,
+    windowMs: Long = HOME_REFRESH_DEDUP_WINDOW_MS,
+): Boolean = lastTriggerMs <= 0L || (nowMs - lastTriggerMs) >= windowMs
+
+/** 将各主 Tab 的回顶计数与消费端 rememberSaveable 对齐，防止重建后计数归零吞掉点击。 */
+internal val SCROLL_TO_TOP_TRIGGERS_SAVER = listSaver<SnapshotStateMap<UiBottomTab, Int>, Int>(
+    save = { map -> UiBottomTab.entries.map { map[it] ?: 0 } },
+    restore = { saved ->
+        mutableStateMapOf<UiBottomTab, Int>().apply {
+            UiBottomTab.entries.forEachIndexed { index, tab ->
+                val count = saved.getOrNull(index) ?: 0
+                if (count > 0) put(tab, count)
+            }
+        }
+    },
+)
 
 /** 标准二级页底层视差位移比例（占屏宽，负值 = 左移）。 */
 private const val ROUTE_PARALLAX_FRACTION = -0.25f
@@ -587,6 +669,9 @@ fun RippoMainShell(
     // rememberSaveable（滚动位置、草稿等），返回同一栈项时恢复；pop 时清理被移除项。
     val saveableStateHolder = rememberSaveableStateHolder()
     val detailRouteStates = remember { mutableMapOf<Int, PostDetailRouteState>() }
+    val userProfileRouteStates = remember { mutableMapOf<Int, UserProfileRouteState>() }
+    val followListRouteStates = remember { mutableMapOf<Int, FollowListRouteState>() }
+    val superTopicRouteStates = remember { mutableMapOf<Int, SuperTopicRouteState>() }
     // W6E：首页/分组的列表状态提升到路由内容之外，往返二级页以及预测性返回底层预览都共享同一位置。
     val feedHomeListState = rememberLazyListState()
     val feedGroupsListState = rememberLazyListState()
@@ -614,6 +699,9 @@ fun RippoMainShell(
             val poppedEntryId = routeEntryIds.removeAt(routeEntryIds.lastIndex)
             routeStack.removeAt(routeStack.lastIndex)
             detailRouteStates.remove(poppedEntryId)
+            userProfileRouteStates.remove(poppedEntryId)
+            followListRouteStates.remove(poppedEntryId)
+            superTopicRouteStates.remove(poppedEntryId)
             saveableStateHolder.removeState(poppedEntryId)
             val nextGeneration = navGeneration + 1
             if (skipExitMotion) {
@@ -734,9 +822,11 @@ fun RippoMainShell(
         popRoute()
     }
 
-    // 分 Tab 的「回顶」触发器：激活重击时按 Tab 递增，对应主 Tab 页的
-    // LaunchedEffect(scrollToTopTrigger) 把列表 animateScrollToItem(0)。
-    val scrollToTopTriggers = remember { mutableStateMapOf<UiBottomTab, Int>() }
+    // 分 Tab 的「回顶」触发器：持久化以匹配消费端 rememberSaveable，重建后不会归零吞点击。
+    val scrollToTopTriggers = rememberSaveable(saver = SCROLL_TO_TOP_TRIGGERS_SAVER) {
+        mutableStateMapOf<UiBottomTab, Int>()
+    }
+    var lastHomeRefreshTriggerMs by remember { mutableLongStateOf(0L) }
     var selectedDiscoverTab by remember { mutableStateOf(DiscoverTab.HOT_SEARCH) }
     // W5C-1 侧栏菜单顺序/显隐：DataStore 持久化值 + 本地立即生效镜像（保存后立刻重排）。
     // V6.3：保存期间忽略延迟的 DataStore 回声，且按归一化结果比对，杜绝重排闪烁/回弹。
@@ -2142,6 +2232,18 @@ fun RippoMainShell(
         }
 
         is RippoRoute.UserProfile -> {
+            val userProfileRouteState = remember(routeEntryId, container) {
+                userProfileRouteStates.getOrPut(routeEntryId) {
+                    UserProfileRouteState(
+                        viewModel = UserProfileViewModel(
+                            dataSource = container?.weiboActionApi?.let(::WeiboUserProfileDataSource),
+                            uid = route.uid,
+                            screenName = route.screenName,
+                            coroutineScope = scope,
+                        ),
+                    )
+                }
+            }
             val currentActiveUid = container?.cookieStore?.getUid()?.takeIf { it.isNotBlank() }
                 ?: profileState.currentUser.id.takeIf { it.isNotBlank() }
             UserProfileRoute(
@@ -2225,10 +2327,25 @@ fun RippoMainShell(
                 ipLocationPosition = latestPrefs.state.ipLocationPosition,
                 onLinkClick = { link -> openRichLink(link, ImageViewerSource.FEED) },
                 onRetweetedPostClick = { target -> openPostDetail(target) },
+                externalViewModel = userProfileRouteState.viewModel,
+                externalListState = userProfileRouteState.listState,
             )
         }
 
         is RippoRoute.FollowList -> {
+            val followListRouteState = remember(routeEntryId, container) {
+                followListRouteStates.getOrPut(routeEntryId) {
+                    FollowListRouteState(
+                        viewModel = FollowListViewModel(
+                            uid = route.uid,
+                            isFollowers = route.isFollowers,
+                            dataSource = container?.weiboActionApi?.let(::WeiboFollowListDataSource),
+                            coroutineScope = scope,
+                            expectedTotalCount = route.expectedTotalCount,
+                        ),
+                    )
+                }
+            }
             FollowListRoute(
                 uid = route.uid,
                 screenName = route.screenName,
@@ -2245,10 +2362,24 @@ fun RippoMainShell(
                     )
                 },
                 onLoginClick = { pushRoute(RippoRoute.Login) },
+                externalViewModel = followListRouteState.viewModel,
+                externalListState = followListRouteState.listState,
             )
         }
 
         is RippoRoute.SuperTopicFeed -> {
+            val superTopicRouteState = remember(routeEntryId, container) {
+                superTopicRouteStates.getOrPut(routeEntryId) {
+                    SuperTopicRouteState(
+                        viewModel = SuperTopicFeedViewModel(
+                            dataSource = container?.weiboActionApi?.let(::WeiboSuperTopicFeedDataSource),
+                            containerId = route.containerId,
+                            topicName = route.topicName,
+                            coroutineScope = scope,
+                        ),
+                    )
+                }
+            }
             SuperTopicFeedRoute(
                 containerId = route.containerId,
                 topicName = route.topicName,
@@ -2300,6 +2431,8 @@ fun RippoMainShell(
                 ipLocationPosition = latestPrefs.state.ipLocationPosition,
                 onLinkClick = { link -> openRichLink(link, ImageViewerSource.FEED) },
                 onRetweetedPostClick = { target -> openPostDetail(target) },
+                externalViewModel = superTopicRouteState.viewModel,
+                externalListState = superTopicRouteState.listState,
             )
         }
 
@@ -3043,24 +3176,72 @@ fun RippoMainShell(
                             scope.launch { pagerState.animateScrollToPage(target) }
                         }
                     }
-                    val handleHomeDoubleTap: () -> Unit = {
-                        if (latestPrefs.state.doubleTapHomeRefresh) {
+                    fun triggerHomeRefreshOnce() {
+                        val nowMs = android.os.SystemClock.uptimeMillis()
+                        if (shouldFireDedupedRefresh(lastHomeRefreshTriggerMs, nowMs)) {
+                            lastHomeRefreshTriggerMs = nowMs
                             feedViewModel.refresh()
+                        }
+                    }
+                    val handleHomeDoubleTap: () -> Unit = {
+                        val plan = resolveHomeReselectPlan(
+                            firstVisibleItemIndex = feedHomeListState.firstVisibleItemIndex,
+                            firstVisibleItemScrollOffset = feedHomeListState.firstVisibleItemScrollOffset,
+                            homeTabReselectAction = latestPrefs.state.homeTabReselectAction,
+                            fromDoubleTap = true,
+                            doubleTapHomeRefresh = latestPrefs.state.doubleTapHomeRefresh,
+                        )
+                        if (plan.shouldResetCollapse) {
+                            feedScrollCollapseState.reset()
+                        }
+                        if (plan.shouldScrollToTop) {
+                            scrollToTopTriggers[UiBottomTab.HOME] =
+                                (scrollToTopTriggers[UiBottomTab.HOME] ?: 0) + 1
+                        }
+                        if (plan.shouldRefresh) {
+                            triggerHomeRefreshOnce()
                         }
                     }
                     val handleActiveTabReselected: (UiBottomTab) -> Unit = { tab ->
                         when (tab) {
                             UiBottomTab.HOME -> {
-                                if (latestPrefs.state.homeTabReselectAction == "REFRESH") {
-                                    feedViewModel.refresh()
+                                val plan = resolveHomeReselectPlan(
+                                    firstVisibleItemIndex = feedHomeListState.firstVisibleItemIndex,
+                                    firstVisibleItemScrollOffset = feedHomeListState.firstVisibleItemScrollOffset,
+                                    homeTabReselectAction = latestPrefs.state.homeTabReselectAction,
+                                )
+                                if (plan.shouldResetCollapse) {
+                                    feedScrollCollapseState.reset()
+                                }
+                                if (plan.shouldScrollToTop) {
+                                    scrollToTopTriggers[UiBottomTab.HOME] =
+                                        (scrollToTopTriggers[UiBottomTab.HOME] ?: 0) + 1
+                                }
+                                if (plan.shouldRefresh) {
+                                    triggerHomeRefreshOnce()
                                 }
                             }
-                            UiBottomTab.GROUPS -> feedViewModel.refreshGroupsPage()
-                            UiBottomTab.DISCOVER -> discoverViewModel.refresh()
-                            UiBottomTab.MESSAGE -> messageViewModel.refresh()
-                            UiBottomTab.PROFILE -> profileViewModel.refresh()
+                            UiBottomTab.GROUPS -> {
+                                feedScrollCollapseState.reset()
+                                feedViewModel.refreshGroupsPage()
+                                scrollToTopTriggers[tab] = (scrollToTopTriggers[tab] ?: 0) + 1
+                            }
+                            UiBottomTab.DISCOVER -> {
+                                feedScrollCollapseState.reset()
+                                discoverViewModel.refresh()
+                                scrollToTopTriggers[tab] = (scrollToTopTriggers[tab] ?: 0) + 1
+                            }
+                            UiBottomTab.MESSAGE -> {
+                                feedScrollCollapseState.reset()
+                                messageViewModel.refresh()
+                                scrollToTopTriggers[tab] = (scrollToTopTriggers[tab] ?: 0) + 1
+                            }
+                            UiBottomTab.PROFILE -> {
+                                feedScrollCollapseState.reset()
+                                profileViewModel.refresh()
+                                scrollToTopTriggers[tab] = (scrollToTopTriggers[tab] ?: 0) + 1
+                            }
                         }
-                        scrollToTopTriggers[tab] = (scrollToTopTriggers[tab] ?: 0) + 1
                     }
                     Scaffold(
                     // Exclude statusBars so each top-level tab paints its own status-bar backdrop

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,10 +95,12 @@ fun FollowListRoute(
     onLoginClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     expectedTotalCount: Int? = null,
+    externalViewModel: FollowListViewModel? = null,
+    externalListState: LazyListState? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val viewModel = remember(uid, isFollowers, actionApi, scope, expectedTotalCount) {
-        FollowListViewModel(
+    val viewModel = remember(externalViewModel, uid, isFollowers, actionApi, scope, expectedTotalCount) {
+        externalViewModel ?: FollowListViewModel(
             uid = uid,
             isFollowers = isFollowers,
             dataSource = actionApi?.let(::WeiboFollowListDataSource),
@@ -121,6 +124,7 @@ fun FollowListRoute(
             onLoginClick = onLoginClick,
         ),
         modifier = modifier,
+        externalListState = externalListState,
     )
 }
 
@@ -136,6 +140,7 @@ fun FollowListScreen(
     screenName: String = "",
     callbacks: FollowListCallbacks = FollowListCallbacks(),
     modifier: Modifier = Modifier,
+    externalListState: LazyListState? = null,
 ) {
     val tokens = LocalRippoThemeTokens.current
     val context = LocalContext.current
@@ -281,7 +286,8 @@ fun FollowListScreen(
                     }
 
                     else -> {
-                        val listState = rememberLazyListState()
+                        val defaultListState = rememberLazyListState()
+                        val listState = externalListState ?: defaultListState
                         val shouldLoadMore by remember(
                             state.users.size,
                             state.hasMore,
