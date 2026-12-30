@@ -846,6 +846,60 @@ object RippoIcons {
             }
         }
     }
+
+    /** 卡片/详情菜单「复制文本」：两张叠放文档（前页 + 后页左上轮廓）。 */
+    val Copy: ImageVector by lazy {
+        icon("Copy") {
+            strokePath(1.8f) {
+                moveTo(9f, 9f)
+                horizontalLineTo(20f)
+                verticalLineTo(20f)
+                horizontalLineTo(9f)
+                close()
+                moveTo(15f, 9f)
+                verticalLineTo(5.5f)
+                horizontalLineTo(5.5f)
+                verticalLineTo(15f)
+                horizontalLineTo(9f)
+            }
+        }
+    }
+
+    /** 卡片/详情菜单「复制微博链接」：两段相扣链环。 */
+    val Link: ImageVector by lazy {
+        icon("Link") {
+            strokePath(1.8f) {
+                moveTo(10.2f, 13.8f)
+                curveTo(11.4f, 15f, 13.3f, 15f, 14.5f, 13.8f)
+                lineTo(18f, 10.3f)
+                curveTo(19.3f, 9f, 19.3f, 6.9f, 18f, 5.6f)
+                curveTo(16.7f, 4.3f, 14.6f, 4.3f, 13.3f, 5.6f)
+                lineTo(11.7f, 7.2f)
+                moveTo(13.8f, 10.2f)
+                curveTo(12.6f, 9f, 10.7f, 9f, 9.5f, 10.2f)
+                lineTo(6f, 13.7f)
+                curveTo(4.7f, 15f, 4.7f, 17.1f, 6f, 18.4f)
+                curveTo(7.3f, 19.7f, 9.4f, 19.7f, 10.7f, 18.4f)
+                lineTo(12.3f, 16.8f)
+            }
+        }
+    }
+
+    /** 卡片/详情菜单「复制微博 ID」：# 井号。 */
+    val Hash: ImageVector by lazy {
+        icon("Hash") {
+            strokePath(1.8f) {
+                moveTo(9.5f, 4f)
+                lineTo(7.5f, 20f)
+                moveTo(16.5f, 4f)
+                lineTo(14.5f, 20f)
+                moveTo(4.5f, 9f)
+                horizontalLineTo(19.5f)
+                moveTo(4f, 15f)
+                horizontalLineTo(19f)
+            }
+        }
+    }
 }
 
 private fun icon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =

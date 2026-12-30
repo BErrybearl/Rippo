@@ -57,6 +57,12 @@ const val DurationSheetExit = 240
 /** 看图器双击缩放 / 提交关闭的缩放淡出。 */
 const val DurationImageZoom = 440
 
+/** 看图器入场：缩略图原位锚点放大到全屏。 */
+const val DurationViewerEnter = 190
+
+/** 看图器退场：从当前页缩放回缩略图原位。 */
+const val DurationViewerExit = 180
+
 /** 顶/底栏停滚后的自动吸附。 */
 const val DurationBarSettle = 200
 

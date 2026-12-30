@@ -2247,6 +2247,7 @@ private fun PostCardOverflowMenu(
     onToggleReadLater: (() -> Unit)?,
     onQuickBlockClick: (() -> Unit)?,
 ) {
+    val tokens = LocalRippoThemeTokens.current
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -2254,6 +2255,16 @@ private fun PostCardOverflowMenu(
         if (onQuickBlockClick != null) {
             DropdownMenuItem(
                 text = { Text("屏蔽博主") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = RippoIcons.Shield,
+                        contentDescription = null,
+                        tint = tokens.textSecondary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag("post_menu_icon_block_${data.id}"),
+                    )
+                },
                 onClick = {
                     onDismissRequest()
                     onQuickBlockClick()
@@ -2263,6 +2274,16 @@ private fun PostCardOverflowMenu(
         }
         DropdownMenuItem(
             text = { Text("复制文本") },
+            leadingIcon = {
+                Icon(
+                    imageVector = RippoIcons.Copy,
+                    contentDescription = null,
+                    tint = tokens.textSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .testTag("post_menu_icon_copy_${data.id}"),
+                )
+            },
             onClick = {
                 onDismissRequest()
                 onMenuCopy()
@@ -2271,6 +2292,16 @@ private fun PostCardOverflowMenu(
         )
         DropdownMenuItem(
             text = { Text("复制微博链接") },
+            leadingIcon = {
+                Icon(
+                    imageVector = RippoIcons.Link,
+                    contentDescription = null,
+                    tint = tokens.textSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .testTag("post_menu_icon_copy_link_${data.id}"),
+                )
+            },
             onClick = {
                 onDismissRequest()
                 onMenuCopyLink()
@@ -2279,6 +2310,16 @@ private fun PostCardOverflowMenu(
         )
         DropdownMenuItem(
             text = { Text("复制微博 ID") },
+            leadingIcon = {
+                Icon(
+                    imageVector = RippoIcons.Hash,
+                    contentDescription = null,
+                    tint = tokens.textSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .testTag("post_menu_icon_copy_id_${data.id}"),
+                )
+            },
             onClick = {
                 onDismissRequest()
                 onMenuCopyId()
@@ -2287,6 +2328,16 @@ private fun PostCardOverflowMenu(
         )
         DropdownMenuItem(
             text = { Text("微博元信息") },
+            leadingIcon = {
+                Icon(
+                    imageVector = RippoIcons.Info,
+                    contentDescription = null,
+                    tint = tokens.textSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .testTag("post_menu_icon_meta_${data.id}"),
+                )
+            },
             onClick = {
                 onDismissRequest()
                 onMenuShowMeta()
@@ -2296,6 +2347,20 @@ private fun PostCardOverflowMenu(
         if (onToggleReadLater != null) {
             DropdownMenuItem(
                 text = { Text(if (isReadLater) "移出稍后再看" else "加入稍后再看") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isReadLater) {
+                            RippoIcons.BookmarkFilled
+                        } else {
+                            RippoIcons.BookmarkAdd
+                        },
+                        contentDescription = null,
+                        tint = tokens.textSecondary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag("post_menu_icon_read_later_${data.id}"),
+                    )
+                },
                 onClick = {
                     onDismissRequest()
                     onToggleReadLater()
