@@ -28,20 +28,25 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,7 +55,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -72,6 +79,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -80,10 +88,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.rippo.app.BuildConfig
 import dev.rippo.app.core.di.RippoContainer
@@ -116,6 +127,8 @@ import dev.rippo.app.core.theme.rippoAccentPaletteByName
 import dev.rippo.app.core.theme.routeScrimAlpha
 import dev.rippo.app.core.theme.shouldApplyPredictiveBackTransform
 import dev.rippo.app.core.theme.shouldResetPredictiveBackInFinally
+import dev.rippo.app.data.local.SessionSnapshot
+import dev.rippo.app.data.local.SessionStatus
 import dev.rippo.app.data.local.db.DraftMode
 import dev.rippo.app.data.local.prefs.RippoPreferences
 import dev.rippo.app.data.media.UploadQuality
@@ -232,6 +245,7 @@ import dev.rippo.app.ui.viewmodel.WeiboSuperTopicFeedDataSource
 import dev.rippo.app.ui.viewmodel.WeiboUserProfileDataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -583,6 +597,17 @@ fun RippoMainShell(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    // R1-6：会话状态唯一读口 —— 组合只读内存快照（不再每次组合/点击穿透 AndroidKeyStore）；
+    // 事件回调里用 currentSessionSnapshot() 取实时值，避免点击闭包持有过期快照。
+    val cookieStore = container?.cookieStore
+    val sessionFlow = remember(cookieStore) {
+        cookieStore?.sessionSnapshotFlow ?: MutableStateFlow(SessionSnapshot())
+    }
+    val sessionSnapshot by sessionFlow.collectAsStateWithLifecycle()
+    // 显式读取加载结果（已缓存，不重复解密）：区分「从未登录/已退出」与「本地凭据解密失败」。
+    val sessionStatus = cookieStore?.sessionStatus() ?: SessionStatus.ABSENT
+    fun currentSessionSnapshot(): SessionSnapshot =
+        cookieStore?.sessionSnapshotFlow?.value ?: SessionSnapshot()
     var isWifi by remember(context) { mutableStateOf(isWifiConnected(context)) }
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1087,7 +1112,7 @@ fun RippoMainShell(
     /** 稍后再看真实写入：RoomReadLaterStore.toggle 后刷新个人页状态（readLaterIds 随之更新）。 */
     fun toggleReadLater(post: RippoPost) {
         val store = container?.readLaterStore ?: return
-        val uid = draftsAccountUid(container.cookieStore.getUid(), profileState.currentUser.id)
+        val uid = draftsAccountUid(currentSessionSnapshot().uid, profileState.currentUser.id)
         scope.launch {
             store.toggle(post, uid)
             profileViewModel.refresh()
@@ -1637,9 +1662,10 @@ fun RippoMainShell(
                 if (commentsReloadToken > 0) detailRouteState.refreshing.value = true
                 try {
                     if (container != null) {
-                        val uid = container.cookieStore.getUid() ?: "guest"
+                        val session = currentSessionSnapshot()
+                        val uid = session.uid ?: "guest"
                         runCatching { container.browseHistoryStore.record(route.post, uid) }.let { }
-                        if (container.cookieStore.hasValidSession()) {
+                        if (session.hasValidSession) {
                             detailViewModel.loadPostIfPlaceholder(route.post.id)
                             detailRouteState.commentsLoadFailure.value = null
                             try {
@@ -1680,7 +1706,7 @@ fun RippoMainShell(
                     onSelectTab = { detailRouteState.selectedTab.value = it },
                     onChangeCommentSort = { sort ->
                         detailViewModel.setCommentSort(sort)
-                        if (container != null && container.cookieStore.hasValidSession()) {
+                        if (container != null && currentSessionSnapshot().hasValidSession) {
                             scope.launch {
                                 detailRouteState.commentsLoadFailure.value = null
                                 try {
@@ -1967,7 +1993,7 @@ fun RippoMainShell(
             DiscoverSearchResultsScreen(
                 query = route.query,
                 actionApi = container?.weiboActionApi,
-                hasValidSession = container?.cookieStore?.hasValidSession() == true,
+                hasValidSession = sessionSnapshot.hasValidSession,
                 showSourceTail = preferences.state.showSourceTail,
                 showAbsoluteTime = preferences.state.showAbsoluteTime,
                 postAvatarStyle = preferences.state.postAvatarStyle,
@@ -2105,7 +2131,7 @@ fun RippoMainShell(
         }
 
         RippoRoute.VisitorRecord -> {
-            val myUid = container?.cookieStore?.getUid()?.takeIf { it.isNotBlank() }
+            val myUid = sessionSnapshot.uid?.takeIf { it.isNotBlank() }
                 ?: profileState.currentUser.id.takeIf { it.isNotBlank() }
                 ?: ""
             val historyUid = myUid.ifBlank { "guest" }
@@ -2184,7 +2210,7 @@ fun RippoMainShell(
                 onBack = { popRoute() },
                 enterToSendEnabled = preferences.state.directMessageEnterToSend,
                 isGroup = route.isGroup,
-                myUidProvider = { container?.cookieStore?.getUid() },
+                myUidProvider = { currentSessionSnapshot().uid },
             )
         }
 
@@ -2217,7 +2243,7 @@ fun RippoMainShell(
 
         RippoRoute.Drafts -> {
             DraftsRoute(
-                accountUid = draftsAccountUid(container?.cookieStore?.getUid(), profileState.currentUser.id),
+                accountUid = draftsAccountUid(sessionSnapshot.uid, profileState.currentUser.id),
                 draftStore = container?.draftStore,
                 onBack = { popRoute() },
                 onContinueDraft = { draft ->
@@ -2244,7 +2270,7 @@ fun RippoMainShell(
                     )
                 }
             }
-            val currentActiveUid = container?.cookieStore?.getUid()?.takeIf { it.isNotBlank() }
+            val currentActiveUid = sessionSnapshot.uid?.takeIf { it.isNotBlank() }
                 ?: profileState.currentUser.id.takeIf { it.isNotBlank() }
             UserProfileRoute(
                 uid = route.uid,
@@ -2459,7 +2485,7 @@ fun RippoMainShell(
                 onSelectCategory = { category ->
                     pushRoute(RippoRoute.SettingsSection(category))
                 },
-                accountSummary = if (container?.cookieStore?.hasValidSession() == true) {
+                accountSummary = if (sessionSnapshot.hasValidSession) {
                     "已登录 ${profileState.currentUser.screenName} · 本机加密隔离保存"
                 } else {
                     "未登录 · 凭据仅保存于本地加密存储"
@@ -2897,7 +2923,7 @@ fun RippoMainShell(
                             diagnosticSummary = buildRedactedDiagnosticSummary(
                                 preferences = preferences,
                                 filterConfig = filterState.filterConfig,
-                                hasValidSession = container?.cookieStore?.hasValidSession() == true,
+                                hasValidSession = currentSessionSnapshot().hasValidSession,
                                 cacheSizeText = cacheSizeText,
                             )
                         },
@@ -2948,7 +2974,7 @@ fun RippoMainShell(
         RippoRoute.MainTabs -> {
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             val drawerIsNightMode = themeMode == UiThemeMode.DARK || themeMode == UiThemeMode.AMOLED_BLACK
-            val drawerUid = container?.cookieStore?.getUid()?.takeIf { it.isNotBlank() }
+            val drawerUid = sessionSnapshot.uid?.takeIf { it.isNotBlank() }
                 ?: profileState.currentUser.id.takeIf { it.isNotBlank() }
                 ?: ""
             val historyUid = drawerUid.ifBlank { "guest" }
@@ -3348,7 +3374,7 @@ fun RippoMainShell(
                             ipLocationPosition = latestPrefs.state.ipLocationPosition,
                             preloadEnabled = latestPrefs.state.preloadEnabled,
                             preloadThreshold = latestPrefs.state.preloadThreshold,
-                            hasValidSession = container?.cookieStore?.hasValidSession() ?: true,
+                            hasValidSession = if (container != null) sessionSnapshot.hasValidSession else true,
                             onOpenDrawer = openDrawer,
                             readLaterIds = readLaterIds,
                             onToggleReadLater = { post -> toggleReadLater(post) },
@@ -3361,7 +3387,7 @@ fun RippoMainShell(
                                 pushRoute(RippoRoute.PostDetail(domainPost))
                             },
                             onLikeClick = { post, onResult ->
-                                if (container != null && container.cookieStore.hasValidSession()) {
+                                if (container != null && currentSessionSnapshot().hasValidSession) {
                                     scope.launch {
                                         try {
                                             WeiboPostInteractionGateway(container.weiboActionApi)
@@ -3378,7 +3404,7 @@ fun RippoMainShell(
                                 }
                             },
                             onBookmarkClick = { post, onResult ->
-                                if (container != null && container.cookieStore.hasValidSession()) {
+                                if (container != null && currentSessionSnapshot().hasValidSession) {
                                     scope.launch {
                                         try {
                                             WeiboPostInteractionGateway(container.weiboActionApi)
@@ -3508,7 +3534,7 @@ fun RippoMainShell(
                                 ipLocationPosition = latestPrefs.state.ipLocationPosition,
                                 preloadEnabled = latestPrefs.state.preloadEnabled,
                                 preloadThreshold = latestPrefs.state.preloadThreshold,
-                                hasValidSession = container?.cookieStore?.hasValidSession() ?: true,
+                                hasValidSession = if (container != null) sessionSnapshot.hasValidSession else true,
                                 onOpenDrawer = openDrawer,
                                 readLaterIds = readLaterIds,
                                 onToggleReadLater = { post -> toggleReadLater(post) },
@@ -3520,7 +3546,7 @@ fun RippoMainShell(
                                     pushRoute(RippoRoute.PostDetail(domainPost))
                                 },
                                 onLikeClick = { post, onResult ->
-                                    if (container != null && container.cookieStore.hasValidSession()) {
+                                    if (container != null && currentSessionSnapshot().hasValidSession) {
                                         scope.launch {
                                             try {
                                                 WeiboPostInteractionGateway(container.weiboActionApi)
@@ -3537,7 +3563,7 @@ fun RippoMainShell(
                                     }
                                 },
                                 onBookmarkClick = { post, onResult ->
-                                    if (container != null && container.cookieStore.hasValidSession()) {
+                                    if (container != null && currentSessionSnapshot().hasValidSession) {
                                         scope.launch {
                                             try {
                                                 WeiboPostInteractionGateway(container.weiboActionApi)
@@ -3756,7 +3782,7 @@ fun RippoMainShell(
                             state = profileState,
                             callbacks = ProfileCallbacks(
                                 onOpenFollowing = {
-                                    val currentUid = container?.cookieStore?.getUid()
+                                    val currentUid = sessionSnapshot.uid
                                         ?.takeIf { it.isNotBlank() }
                                         ?: profileState.currentUser.id.takeIf { it.isNotBlank() }
                                         ?: ""
@@ -3774,7 +3800,7 @@ fun RippoMainShell(
                                     }
                                 },
                                 onOpenFollowers = {
-                                    val currentUid = container?.cookieStore?.getUid()
+                                    val currentUid = sessionSnapshot.uid
                                         ?.takeIf { it.isNotBlank() }
                                         ?: profileState.currentUser.id.takeIf { it.isNotBlank() }
                                         ?: ""
@@ -4127,6 +4153,15 @@ fun RippoMainShell(
                 )
             }
         }
+
+        // R1-6：凭据解密失败不是「退出登录」，不得静默当游客；给出可操作的重登提示条。
+        // 已在登录页时收起，避免遮挡登录表单；重新登录写入新记录后会话状态变化，提示条自动消失。
+        if (sessionStatus == SessionStatus.DECRYPT_FAILED && baseCurrentRoute != RippoRoute.Login) {
+            SessionDecryptFailedBanner(
+                onRelogin = { pushRoute(RippoRoute.Login) },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
     }
 
     if (showBackupDialog) {
@@ -4154,6 +4189,72 @@ fun RippoMainShell(
             summaryText = summary,
             onDismiss = { diagnosticSummary = null },
         )
+    }
+}
+
+/**
+ * R1-6：本地加密会话记录解密/解析失败（例如系统备份恢复后 AndroidKeyStore 密钥失效）时的常驻提示条。
+ * 与「未登录」区分开，文案说明原因并提供「重新登录」直达既有登录路由。
+ */
+@Composable
+private fun SessionDecryptFailedBanner(
+    onRelogin: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalRippoThemeTokens.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("session_decrypt_failed_banner"),
+        shape = RoundedCornerShape(14.dp),
+        color = tokens.cardSurface,
+        contentColor = tokens.textPrimary,
+        border = BorderStroke(0.5.dp, tokens.semanticGold),
+        shadowElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = RippoIcons.Warning,
+                contentDescription = null,
+                tint = tokens.semanticGold,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "登录凭据无法读取",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "本机保存的加密凭据解密失败，请重新登录以恢复账号。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.textSecondary,
+                )
+            }
+            TextButton(
+                onClick = onRelogin,
+                modifier = Modifier.testTag("session_decrypt_failed_relogin"),
+            ) {
+                Text(
+                    text = "重新登录",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.accent,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

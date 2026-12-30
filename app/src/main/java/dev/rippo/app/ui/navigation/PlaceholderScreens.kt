@@ -239,7 +239,7 @@ class WeiboDiscoverDataSource(
     private val cookieStore: SecureCookieStore,
 ) : DiscoverDataSource {
     override suspend fun loadHotSearches(): List<HotSearchItem> {
-        if (!cookieStore.hasValidSession()) return emptyList()
+        if (!cookieStore.sessionSnapshotFlow.value.hasValidSession) return emptyList()
         return runCatching {
             actionApi.fetchHotSearch().map {
                 HotSearchItem(
@@ -254,7 +254,7 @@ class WeiboDiscoverDataSource(
     }
 
     override suspend fun loadSuperTopics(): List<SuperTopicItem> {
-        if (!cookieStore.hasValidSession()) return emptyList()
+        if (!cookieStore.sessionSnapshotFlow.value.hasValidSession) return emptyList()
         return runCatching {
             actionApi.fetchMySuperTopics().map {
                 SuperTopicItem(
@@ -321,7 +321,7 @@ class WeiboMessageDataSource(
     private val cookieStore: SecureCookieStore,
 ) : MessageDataSource {
     override suspend fun load(): MessageSnapshot {
-        if (!cookieStore.hasValidSession()) {
+        if (!cookieStore.sessionSnapshotFlow.value.hasValidSession) {
             return MessageSnapshot()
         }
         // 三路通知并发拉取并各自隔离失败：单路失败仅留空该子列表，不隐藏其余成功结果；
@@ -416,8 +416,9 @@ class RoomProfileDataSource(
             switchAccountBothStores(accountUid)
         }
         val active = accountRegistry.getActive()
-        val cookieUid = cookieStore.getUid()
-        val hasValidSession = cookieStore.hasValidSession()
+        val session = cookieStore.sessionSnapshotFlow.value
+        val cookieUid = session.uid
+        val hasValidSession = session.hasValidSession
         val visibleAccounts = filterAccountsForDisplay(
             accounts = accountRegistry.observeAll().first(),
             activeCookieUid = cookieUid,
@@ -607,7 +608,7 @@ class RoomProfileDataSource(
      */
     private suspend fun switchAccountBothStores(targetUid: String) {
         val previousRegistryUid = accountRegistry.getActive()?.uid
-        val previousCookieUid = cookieStore.getUid()
+        val previousCookieUid = cookieStore.sessionSnapshotFlow.value.uid
 
         val cookieSwitched = try {
             cookieStore.switchUid(targetUid)
@@ -744,7 +745,7 @@ class RoomComposeDraftStore(
     private val targetPostId: String? = null,
 ) : ComposeDraftStore {
     override suspend fun save(draft: ComposeDraft) {
-        val uid = cookieStore.getUid() ?: "guest"
+        val uid = cookieStore.sessionSnapshotFlow.value.uid ?: "guest"
         val mode = when (draft.mode) {
             ComposeMode.NEW_POST -> DraftMode.POST
             ComposeMode.REPOST -> DraftMode.REPOST
