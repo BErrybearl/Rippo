@@ -257,6 +257,8 @@ class ProfileDedupAndSkeletonTest {
         }
 
         composeRule.onNodeWithTag("user_profile_loading").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_profile_loading")
+            .assertContentDescriptionEquals("正在加载")
         composeRule.onNodeWithText("正在加载用户主页…").assertIsDisplayed()
         composeRule.onNodeWithTag("user_profile_error").assertDoesNotExist()
         assertTrue(
@@ -284,6 +286,8 @@ class ProfileDedupAndSkeletonTest {
         composeRule.onNodeWithTag("user_profile_list")
             .performScrollToNode(hasTestTag("user_profile_posts_loading"))
         composeRule.onNodeWithTag("user_profile_posts_loading").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_profile_posts_loading")
+            .assertContentDescriptionEquals("正在加载")
         assertTrue(
             "帖子加载应出现骨架块",
             shimmerBlockCountInside("user_profile_posts_loading") > 0,

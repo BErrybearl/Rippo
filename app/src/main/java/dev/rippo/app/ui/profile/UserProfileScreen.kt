@@ -284,6 +284,7 @@ fun UserProfileScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp, vertical = 18.dp)
+                            .semantics { contentDescription = "正在加载" }
                             .testTag("user_profile_loading"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -454,6 +455,7 @@ private fun UserProfileContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .semantics { contentDescription = "正在加载" }
                             .testTag("user_profile_posts_loading"),
                     )
                 }
