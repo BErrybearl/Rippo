@@ -219,7 +219,6 @@ class FeedViewModel(
                 )
                 if (refreshGenerations[groupId] == generation) {
                     updateGroupPage(groupId) {
-                        val shouldScrollToTop = it.hasLoaded && items.isNotEmpty()
                         it.copy(
                             items = items,
                             isRefreshing = false,
@@ -227,11 +226,6 @@ class FeedViewModel(
                             needsLogin = false,
                             isEndReached = false,
                             hasLoaded = true,
-                            scrollToTopRequestId = if (shouldScrollToTop) {
-                                it.scrollToTopRequestId + 1L
-                            } else {
-                                it.scrollToTopRequestId
-                            },
                         )
                     }
                     if (items.isEmpty() && repository.hasMore(groupId)) {
@@ -452,10 +446,15 @@ class FeedViewModel(
         refreshGroup(groupId)
     }
 
-    /** 「分组 / 好友圈」页下拉刷新：刷新当前胶囊选中的分组。 */
+    /** 「分组 / 好友圈」页下拉刷新：刷新当前胶囊选中的分组（未选中时回退首个非关注分组或全部关注）。 */
     fun refreshGroupsPage() {
-        val groupId = mutableState.value.groupsPageSelectedGroupId
-        if (groupId.isNotBlank()) refreshGroup(groupId)
+        val current = mutableState.value
+        val groupId = current.groupsPageSelectedGroupId
+            .takeIf { it.isNotBlank() }
+            ?: current.friendsGroupId?.takeIf { it.isNotBlank() }
+            ?: current.groups.firstOrNull { it.id != FeedRepository.FOLLOWING_GROUP_ID }?.id
+            ?: FeedRepository.FOLLOWING_GROUP_ID
+        refreshGroup(groupId)
     }
 
     /** 「分组 / 好友圈」页触底加载更多：加载当前胶囊选中的分组。 */
@@ -688,6 +687,14 @@ class FeedViewModel(
         observeJobs[groupId] = viewModelScope.launch {
             try {
                 repository.observeFeed(groupId).collect { items ->
+                    // 刷新进行中且已有内容时跳过中间推送，避免仓库先写 stateFlow 触发
+                    // LazyColumn key 锚定旧首项并滞留多帧；最终 items 与 isRefreshing=false
+                    // 在 refreshGroup() 内原子发布。冷启/空列表仍立即展示缓存。
+                    val refreshInFlight = refreshJobs[groupId]?.isActive == true
+                    val hasExistingItems = mutableState.value.groupPages[groupId]?.items?.isNotEmpty() == true
+                    if (refreshInFlight && hasExistingItems) {
+                        return@collect
+                    }
                     updateGroupPage(groupId) { it.copy(items = items) }
                 }
             } catch (error: CancellationException) {
