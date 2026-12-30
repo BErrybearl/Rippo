@@ -45,6 +45,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/** 前台恢复周期续期检查的最小间隔：只做一次时钟比较，不挂定时器或后台循环。 */
+private const val FOREGROUND_RENEWAL_CHECK_INTERVAL_MS: Long = 15 * 60 * 1000L
+
 /**
  * Pure, unit-testable theme resolver combining auto-night time windows,
  * system-following night mode, and explicit manual theme choice.
@@ -100,6 +103,10 @@ fun HomeBackExitDirectlyEffect(enabled: Boolean) {
 }
 
 class MainActivity : ComponentActivity() {
+
+    /** 上次前台触发 24h 周期续期检查的时间戳（冷启心跳或 ON_RESUME）。 */
+    private var lastForegroundRenewalCheckAtMs: Long = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -128,6 +135,9 @@ class MainActivity : ComponentActivity() {
             // 与前台恢复统一走 force=false（NB-A）：新鲜窗口/账号未切换时跳过重复请求；
             // 心跳失败只归因不清会话、绝不阻断启动；CancellationException 照常由协程取消传播。
             LaunchedEffect(container) {
+                // 冷启心跳内部已按 24h 周期判定（refreshSessionHeartbeat → maybeRenewIfDue），
+                // 记录检查时间戳，避免紧接着的首个 ON_RESUME 重复触发周期检查。
+                lastForegroundRenewalCheckAtMs = System.currentTimeMillis()
                 try {
                     container.refreshSessionHeartbeat(force = false)
                 } catch (e: CancellationException) {
@@ -135,8 +145,6 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Exception) {
                     // 忽略：心跳为尽力而为的会话保活，不影响首屏渲染。
                 }
-                // 24h 周期续期：进程内轻量巡检（幂等；周期到点才发请求）。
-                container.ensurePeriodicSessionRenewal()
             }
 
             // 冷启动一次性清理过期浏览历史：按 historyRetentionDays 执行（不只依赖设置变更时清理）。
@@ -154,7 +162,14 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         nowMinuteOfDay = currentMinuteOfDay()
-                        container.ensurePeriodicSessionRenewal()
+                        val nowMs = System.currentTimeMillis()
+                        val renewalCheckDue = lastForegroundRenewalCheckAtMs == 0L ||
+                            nowMs - lastForegroundRenewalCheckAtMs >= FOREGROUND_RENEWAL_CHECK_INTERVAL_MS
+                        if (renewalCheckDue) {
+                            lastForegroundRenewalCheckAtMs = nowMs
+                            // 只有到检查间隔才非阻塞触发一次 24h 周期续期检查（无后台循环）。
+                            container.maybeRenewSessionIfDueOnForeground()
+                        }
                         scope.launch {
                             try {
                                 container.refreshSessionHeartbeat(force = false)

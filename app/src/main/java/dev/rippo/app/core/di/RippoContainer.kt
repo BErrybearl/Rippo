@@ -4,6 +4,7 @@ import android.content.Context
 import dev.rippo.app.data.api.AlcSilentRenewal
 import dev.rippo.app.data.api.CookieHeaderInterceptor
 import dev.rippo.app.data.api.HeartbeatResult
+import dev.rippo.app.data.api.RippoHttpClients
 import dev.rippo.app.data.api.SessionHeartbeat
 import dev.rippo.app.data.api.SessionRenewalCoordinator
 import dev.rippo.app.data.api.WeiboCookieCandidate
@@ -41,8 +42,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -76,10 +75,6 @@ class RippoContainer(context: Context) {
     /** App 级作用域：仅用于后端静默续期，随进程存活。 */
     private val renewalScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** 进程内 24h 周期巡检是否已经启动（幂等）。 */
-    @Volatile
-    private var periodicSessionRenewalStarted: Boolean = false
-
     /**
      * ALC 静默续期调度器：有 ALC 时才尝试，失败按退避冷却、并发单飞、账号切换
      * 不阻塞新账号；默认实现是 [AlcSilentRenewal]（心跳优先，无有效 SUB 且有
@@ -109,32 +104,22 @@ class RippoContainer(context: Context) {
     }
 
     /**
-     * 进程内 24h 周期续期巡检（冷启/前台调用，幂等）：
-     * 在 [renewalScope] 上挂一个轻量循环，每隔 [PERIODIC_RENEWAL_INTERVAL_MS] 看一次
-     * [SessionRenewalCoordinator.isPeriodicRenewalDue]；到点才做一次例行续期，
-     * 其余时间只读时钟。不阻塞主线程，不引入 WorkManager 或新依赖。
+     * 前台恢复时的 24h 周期续期检查（非阻塞、无后台循环）：
+     * 在 [renewalScope] 上检查 [SessionRenewalCoordinator.isPeriodicRenewalDue]，
+     * 到点才执行一次例行续期；由 MainActivity 的 ON_RESUME 按前台检查间隔调用。
+     * 不常驻协程、不使用定时器，也不引入 WorkManager 或新依赖。
      */
-    fun ensurePeriodicSessionRenewal() {
-        if (periodicSessionRenewalStarted) return
-        synchronized(this) {
-            if (periodicSessionRenewalStarted) return
-            periodicSessionRenewalStarted = true
-        }
+    fun maybeRenewSessionIfDueOnForeground() {
         renewalScope.launch {
-            while (isActive) {
-                runPeriodicSessionRenewalOnce()
-                delay(PERIODIC_RENEWAL_INTERVAL_MS)
+            try {
+                if (sessionRenewalCoordinator.isPeriodicRenewalDue()) {
+                    sessionRenewalCoordinator.maybeRenewIfDue()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 续期尽力而为：失败只归因，绝不清空会话、绝不假登出。
             }
-        }
-    }
-
-    private suspend fun runPeriodicSessionRenewalOnce() {
-        try {
-            sessionRenewalCoordinator.maybeRenewIfDue()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // 续期尽力而为：失败只归因，绝不清空会话、绝不假登出。
         }
     }
 
@@ -151,7 +136,7 @@ class RippoContainer(context: Context) {
         // 关闭自动重定向：由 CookieHeaderInterceptor 手控跳转并逐跳吸收 Set-Cookie，
         // 避免 OkHttp 自动重定向绕过手控逻辑或跨域转发 Cookie。
         CookieHeaderInterceptor.followRedirectsDisabled(
-            OkHttpClient.Builder()
+            RippoHttpClients.authBaseClient().newBuilder()
                 .addInterceptor(cookieHeaderInterceptor)
         ).build()
     }
@@ -342,10 +327,6 @@ class RippoContainer(context: Context) {
         return resolvedUid
     }
 
-    companion object {
-        /** 进程内周期巡检节拍：只查看是否到 24h 周期，不到点不发请求。 */
-        const val PERIODIC_RENEWAL_INTERVAL_MS: Long = 15 * 60 * 1000L
-    }
 }
 
 /**

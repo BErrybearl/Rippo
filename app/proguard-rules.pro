@@ -24,9 +24,14 @@
 -keepclassmembers class dev.rippo.app.**$$serializer { *; }
 -keep class **$$serializer { *; }
 
-# 模型层是落盘 / 备份 / 偏好设置的序列化根：字段名即 JSON 键名，必须原样保留，
-# 同时覆盖同包枚举（枚举序列化按 name() 取值）。
--keep class dev.rippo.app.domain.model.** { *; }
+# @Serializable 模型根类：只保留被 kotlinx.serialization 标注的序列化根类及其成员
+# （字段名即 JSON 键名，必须原样保留）。不再整包 -keep domain.model.**，未标注的
+# 辅助类与无用成员交由 R8 正常裁剪/混淆，避免一刀切撑大 Release 包。
+-keep @kotlinx.serialization.Serializable class dev.rippo.app.domain.model.** { *; }
+
+# 模型内枚举由 @Serializable 根类按 name() 序列化（偏好 / 备份 / 筛选规则），
+# 只保留这些枚举类及常量名，跨版本升级时已落盘的枚举字符串才不会失效。
+-keep enum dev.rippo.app.domain.model.** { *; }
 
 # 序列化库侧的必要兜底：仅抑制缺失类警告，不整包 keep kotlinx.serialization
 # （其余交给库自带 consumer 规则，避免无差别保留撑大包体）。

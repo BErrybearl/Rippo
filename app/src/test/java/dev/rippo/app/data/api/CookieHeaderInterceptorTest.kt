@@ -1,5 +1,8 @@
 package dev.rippo.app.data.api
 
+import dev.rippo.app.media.WeiboMediaHeaderInterceptor
+import dev.rippo.app.media.createWeiboMediaOkHttpClient
+import okhttp3.CookieJar
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -10,7 +13,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -254,5 +259,69 @@ class CookieHeaderInterceptorTest {
         } finally {
             server.shutdown()
         }
+    }
+
+    @Test
+    fun sharedHttpBaseClientsExposeExplicitTimeoutsAndAreReusedByAllCallers() {
+        val authBase = RippoHttpClients.authBaseClient()
+        assertEquals(15_000, authBase.connectTimeoutMillis)
+        assertEquals(20_000, authBase.readTimeoutMillis)
+        assertEquals(15_000, authBase.writeTimeoutMillis)
+        assertEquals(30_000, authBase.callTimeoutMillis)
+        assertFalse(authBase.followRedirects)
+        assertFalse(authBase.followSslRedirects)
+        assertTrue(authBase.interceptors.none { it is CookieHeaderInterceptor })
+
+        // CookieHeaderInterceptor.newOkHttpClient 从认证基底派生：共享连接池/Dispatcher，
+        // 继承显式超时，并挂上每个实例自己的 Cookie 拦截器。
+        val cookieClient = CookieHeaderInterceptor.newOkHttpClient(provider)
+        assertTrue(cookieClient.interceptors.any { it is CookieHeaderInterceptor })
+        assertFalse(cookieClient.followRedirects)
+        assertFalse(cookieClient.followSslRedirects)
+        assertSame(authBase.connectionPool, cookieClient.connectionPool)
+        assertSame(authBase.dispatcher, cookieClient.dispatcher)
+        assertEquals(15_000, cookieClient.connectTimeoutMillis)
+        assertEquals(20_000, cookieClient.readTimeoutMillis)
+        assertEquals(30_000, cookieClient.callTimeoutMillis)
+
+        // ALC 续期客户端保留 10s 收紧超时，但仍复用认证基底的连接池/Dispatcher。
+        val alcClient = AlcSilentRenewal.defaultHttpClient()
+        assertSame(authBase.connectionPool, alcClient.connectionPool)
+        assertSame(authBase.dispatcher, alcClient.dispatcher)
+        assertEquals(AlcSilentRenewal.REQUEST_TIMEOUT_MS, alcClient.connectTimeoutMillis.toLong())
+        assertEquals(AlcSilentRenewal.REQUEST_TIMEOUT_MS, alcClient.readTimeoutMillis.toLong())
+        assertEquals(AlcSilentRenewal.REQUEST_TIMEOUT_MS, alcClient.callTimeoutMillis.toLong())
+        assertFalse(alcClient.followRedirects)
+        assertFalse(alcClient.followSslRedirects)
+
+        // 登录候选校验客户端同样派生自认证基底，继承 15/20/30s 超时。
+        val verifierClient = WeiboLoginVerifier.defaultHttpClient()
+        assertSame(authBase.connectionPool, verifierClient.connectionPool)
+        assertSame(authBase.dispatcher, verifierClient.dispatcher)
+        assertEquals(15_000, verifierClient.connectTimeoutMillis)
+        assertEquals(20_000, verifierClient.readTimeoutMillis)
+        assertEquals(30_000, verifierClient.callTimeoutMillis)
+        assertFalse(verifierClient.followRedirects)
+        assertFalse(verifierClient.followSslRedirects)
+
+        // 媒体客户端独立于认证基底：NO_COOKIES + 媒体拦截器，但复用媒体基底连接池/Dispatcher。
+        val mediaBaseClient = RippoHttpClients.mediaBaseClient()
+        assertTrue(mediaBaseClient.cookieJar === CookieJar.NO_COOKIES)
+        assertFalse(mediaBaseClient.followRedirects)
+        assertFalse(mediaBaseClient.followSslRedirects)
+        assertEquals(15_000, mediaBaseClient.connectTimeoutMillis)
+        assertEquals(20_000, mediaBaseClient.readTimeoutMillis)
+        assertEquals(30_000, mediaBaseClient.callTimeoutMillis)
+
+        val mediaClient = createWeiboMediaOkHttpClient()
+        assertTrue(mediaClient.cookieJar === CookieJar.NO_COOKIES)
+        assertTrue(mediaClient.interceptors.any { it is WeiboMediaHeaderInterceptor })
+        assertFalse(mediaClient.followRedirects)
+        assertFalse(mediaClient.followSslRedirects)
+        assertSame(mediaBaseClient.connectionPool, mediaClient.connectionPool)
+        assertSame(mediaBaseClient.dispatcher, mediaClient.dispatcher)
+        assertEquals(15_000, mediaClient.connectTimeoutMillis)
+        assertEquals(20_000, mediaClient.readTimeoutMillis)
+        assertEquals(30_000, mediaClient.callTimeoutMillis)
     }
 }
