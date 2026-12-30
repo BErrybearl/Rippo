@@ -311,6 +311,7 @@ fun detailLoadedCommentCount(comments: List<RippoComment>): Int =
  * P1：通知定位目标评论的实时可见性判定（仅基于页面已持有的数据，不臆断被某条规则屏蔽）。
  * - VISIBLE：目标已在当前已加载列表内；
  * - LOAD_FAILED：评论加载失败，无法定位；
+ * - PENDING：占位入口（评论尚未拉取：列表空、总数 0、无失败）——静默等待，不误报过滤/删除；
  * - NOT_LOADED：已加载评论总数少于服务端总数，目标可能在后续分页/回复中；
  * - MISSING：已加载覆盖总数但目标仍缺失（可能被过滤规则隐藏、已删除或暂不可见）。
  */
@@ -318,6 +319,7 @@ enum class DetailTargetCommentVisibility {
     NONE,
     VISIBLE,
     LOAD_FAILED,
+    PENDING,
     NOT_LOADED,
     MISSING,
 }
@@ -336,10 +338,16 @@ fun detailTargetCommentVisibility(
     }
     val total = totalCommentsCount.coerceAtLeast(0)
     val loaded = detailLoadedCommentCount(comments)
-    return if (total > loaded) {
-        DetailTargetCommentVisibility.NOT_LOADED
-    } else {
-        DetailTargetCommentVisibility.MISSING
+    return when {
+        comments.isEmpty() -> {
+            if (total > 0) {
+                DetailTargetCommentVisibility.NOT_LOADED
+            } else {
+                DetailTargetCommentVisibility.PENDING
+            }
+        }
+        total <= 0 || total > loaded -> DetailTargetCommentVisibility.NOT_LOADED
+        else -> DetailTargetCommentVisibility.MISSING
     }
 }
 
@@ -353,7 +361,9 @@ fun detailTargetCommentNoticeMessage(status: DetailTargetCommentVisibility): Str
     DetailTargetCommentVisibility.LOAD_FAILED -> "评论加载失败，下拉刷新重试"
     DetailTargetCommentVisibility.NOT_LOADED -> "该评论可能尚未加载到，下拉刷新重试"
     DetailTargetCommentVisibility.MISSING -> "该评论可能已被过滤规则隐藏，或已删除/暂不可见"
-    DetailTargetCommentVisibility.VISIBLE, DetailTargetCommentVisibility.NONE -> null
+    DetailTargetCommentVisibility.VISIBLE,
+    DetailTargetCommentVisibility.NONE,
+    DetailTargetCommentVisibility.PENDING -> null
 }
 
 /** P1-4：根评论高亮底色（V4 中性 surfaceHigh，相对 canvas 在浅/深/AMOLED 下均清晰可辨）。 */
@@ -605,6 +615,7 @@ fun PostDetailScreen(
         state.post.id,
         targetCommentId,
         state.comments,
+        state.post.commentsCount,
         state.loadFailure,
         state.selectedTab,
     ) {

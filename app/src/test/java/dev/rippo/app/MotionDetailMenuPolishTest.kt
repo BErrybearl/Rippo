@@ -281,6 +281,15 @@ class MotionDetailMenuPolishTest {
             DetailTargetCommentVisibility.NOT_LOADED,
             detailTargetCommentVisibility(comments, "missing", 30, null),
         )
+        // 占位入口：评论还没拉取（空列表 + 总数 0 + 无失败）→ 静默等待，不得误报缺失。
+        assertEquals(
+            DetailTargetCommentVisibility.PENDING,
+            detailTargetCommentVisibility(emptyList(), "missing", 0, null),
+        )
+        assertEquals(
+            DetailTargetCommentVisibility.NOT_LOADED,
+            detailTargetCommentVisibility(emptyList(), "missing", 5, null),
+        )
         // 已加载覆盖总数仍找不到 → 缺失（可能过滤/删除/不可见）。
         assertEquals(
             DetailTargetCommentVisibility.MISSING,
@@ -292,6 +301,7 @@ class MotionDetailMenuPolishTest {
     fun targetCommentNoticeMessages_areAccurateAndNeverAssertBlockedAsFact() {
         assertNull(detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.NONE))
         assertNull(detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.VISIBLE))
+        assertNull(detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.PENDING))
 
         val failed = detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.LOAD_FAILED)!!
         val notLoaded = detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.NOT_LOADED)!!
@@ -348,6 +358,74 @@ class MotionDetailMenuPolishTest {
         composeRule.onNodeWithText(
             detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.LOAD_FAILED)!!
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun targetComment_placeholderBeforeCommentsLoad_staysPendingWithoutFalseNotice() {
+        composeRule.setContent {
+            RippoTheme {
+                PostDetailScreen(
+                    state = PostDetailUiState(
+                        post = shortPost(commentsCount = 0),
+                        comments = emptyList(),
+                        targetCommentId = "c-target",
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            DetailTargetCommentVisibility.PENDING,
+            detailTargetCommentVisibility(
+                comments = emptyList(),
+                targetId = "c-target",
+                totalCommentsCount = 0,
+                loadFailure = null,
+            ),
+        )
+        assertNull(detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.PENDING))
+        composeRule.onNodeWithTag("detail_target_comment_notice").assertDoesNotExist()
+        composeRule.onNodeWithText("已被过滤规则隐藏", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("已删除", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("暂不可见", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("尚未加载到", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun targetComment_noticeRecalculatesWhenCommentsCountChangesWithSameList() {
+        val loaded = listOf(comment("c1"))
+        var state by mutableStateOf(
+            PostDetailUiState(
+                post = shortPost(commentsCount = 0),
+                comments = loaded,
+                targetCommentId = "c-target",
+            )
+        )
+        composeRule.setContent {
+            RippoTheme { PostDetailScreen(state = state) }
+        }
+        composeRule.waitForIdle()
+        val notLoaded = detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.NOT_LOADED)!!
+        val missing = detailTargetCommentNoticeMessage(DetailTargetCommentVisibility.MISSING)!!
+
+        // 总数 0 + 已加载 1 条但目标缺失 → 尚未加载到（不得判缺失）。
+        composeRule.onNodeWithText(notLoaded).assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_target_comment_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_comment_c1").assertIsDisplayed()
+
+        // 同一 comments 列表，总数 0 → 1（覆盖已加载数仍无目标）→ 缺失提示。
+        state = state.copy(post = state.post.copy(commentsCount = 1))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(missing).assertIsDisplayed()
+        composeRule.onNodeWithText(notLoaded).assertDoesNotExist()
+
+        // 总数 1 → 30（目标可能在后续分页）→ 回到尚未加载到。
+        state = state.copy(post = state.post.copy(commentsCount = 30))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(notLoaded).assertIsDisplayed()
+        composeRule.onNodeWithText(missing).assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_comment_c1").assertIsDisplayed()
     }
 
     @Test
