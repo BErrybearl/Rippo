@@ -65,6 +65,13 @@ fun MediaAndDataSettingsScreen(
     onImproveLargeImageQualityChange: (Boolean) -> Unit = {},
     onOpenChangelog: () -> Unit = {},
     onDefaultVideoQualityChange: ((String) -> Unit)? = null,
+    // R2-5：自「阅读习惯」迁入的视频播放开关。
+    onVideoPlayDefaultFullscreenChange: (Boolean) -> Unit = {},
+    onVideoGestureControlDisabledChange: (Boolean) -> Unit = {},
+    onVideoAutoCloseOnEndChange: (Boolean) -> Unit = {},
+    onVideoDoubleTapSeekEnabledChange: (Boolean) -> Unit = {},
+    onDisableVideoAutoRotateChange: (Boolean) -> Unit = {},
+    onHideMediaTopBarByDefaultChange: (Boolean) -> Unit = {},
 ) {
     var showLicense by remember { mutableStateOf(false) }
     if (showLicense) {
@@ -353,6 +360,66 @@ fun MediaAndDataSettingsScreen(
                                 dialogTestTag = "dialog_long_press_video_speed",
                                 onSelect = onLongPressVideoSpeedChange,
                                 modifier = Modifier.testTag("row_long_press_video_speed"),
+                            )
+                        }
+                    }
+                    item {
+                        RippoSectionGroup(
+                            title = "视频播放",
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            SettingsToggleRow(
+                                title = "视频播放默认全屏",
+                                subtitle = "打开视频播放器时自动进入全屏播放模式",
+                                checked = preferences.videoPlayDefaultFullscreen,
+                                onCheckedChange = onVideoPlayDefaultFullscreenChange,
+                                switchTestTag = "toggle_video_play_default_fullscreen",
+                                modifier = Modifier.testTag("row_video_play_default_fullscreen"),
+                            )
+                            RippoSectionDivider()
+                            SettingsToggleRow(
+                                title = "禁止视频手势控制",
+                                subtitle = "关闭播放器内的亮度 / 音量 / 进度滑动手势，防止误触",
+                                checked = preferences.videoGestureControlDisabled,
+                                onCheckedChange = onVideoGestureControlDisabledChange,
+                                switchTestTag = "toggle_video_gesture_control_disabled",
+                                modifier = Modifier.testTag("row_video_gesture_control_disabled"),
+                            )
+                            RippoSectionDivider()
+                            SettingsToggleRow(
+                                title = "视频播放完毕后自动关闭",
+                                subtitle = "视频自然播放结束后自动退出播放器",
+                                checked = preferences.videoAutoCloseOnEnd,
+                                onCheckedChange = onVideoAutoCloseOnEndChange,
+                                switchTestTag = "toggle_video_auto_close_on_end",
+                                modifier = Modifier.testTag("row_video_auto_close_on_end"),
+                            )
+                            RippoSectionDivider()
+                            SettingsToggleRow(
+                                title = "双击分区快进 / 快退",
+                                subtitle = "左 1/3 后退 5 秒、中 1/3 播放/暂停、右 1/3 前进 5 秒",
+                                checked = preferences.videoDoubleTapSeekEnabled,
+                                onCheckedChange = onVideoDoubleTapSeekEnabledChange,
+                                switchTestTag = "toggle_video_double_tap_seek_enabled",
+                                modifier = Modifier.testTag("row_video_double_tap_seek_enabled"),
+                            )
+                            RippoSectionDivider()
+                            SettingsToggleRow(
+                                title = "禁用视频自动旋转",
+                                subtitle = "关闭随设备倾斜自动横竖屏，保留底栏手动全屏旋转按钮",
+                                checked = preferences.disableVideoAutoRotate,
+                                onCheckedChange = onDisableVideoAutoRotateChange,
+                                switchTestTag = "toggle_disable_video_auto_rotate",
+                                modifier = Modifier.testTag("row_disable_video_auto_rotate"),
+                            )
+                            RippoSectionDivider()
+                            SettingsToggleRow(
+                                title = "看图/视频默认隐藏顶栏",
+                                subtitle = "打开图片或视频时默认隐去顶栏与工具条，单击屏幕呼出",
+                                checked = preferences.hideMediaTopBarByDefault,
+                                onCheckedChange = onHideMediaTopBarByDefaultChange,
+                                switchTestTag = "toggle_hide_media_top_bar_by_default",
+                                modifier = Modifier.testTag("row_hide_media_top_bar_by_default"),
                             )
                         }
                     }

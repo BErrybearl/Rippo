@@ -110,7 +110,7 @@ fun accountStatusBadgeText(status: SessionValidityStatus): String = when (status
 
 /** 会话有效性状态的诚实说明文案。 */
 fun sessionValidityDetail(status: SessionValidityStatus): String = when (status) {
-    SessionValidityStatus.UNCHECKED -> "点击「检测登录态 / 刷新信息」确认当前会话是否有效"
+    SessionValidityStatus.UNCHECKED -> "点击「检测并刷新」确认当前会话是否有效"
     SessionValidityStatus.CHECKING -> "正在检测当前登录态并刷新账号信息…"
     SessionValidityStatus.ONLINE -> "在线：当前登录态有效"
     SessionValidityStatus.EXPIRED -> "已过期：登录态已失效，请重新登录或刷新授权"
@@ -120,8 +120,8 @@ fun sessionValidityDetail(status: SessionValidityStatus): String = when (status)
 
 /**
  * V6.6 Share 风格多账号管理中心（V4 中性 Light/Dark/AMOLED token，零 M3 紫色），完全 stateless：
- * - 顶部「当前账号」状态卡：头像 / 昵称 / UID / 登录有效徽标 + 「检测登录态 / 刷新信息」+「退出当前账号」（带确认）；
- * - 「已添加账号」管理列表：仅展示真实已登录账号（绝不渲染占坑行），点击切换 + 每行 `···` 菜单
+ * - 顶部「当前账号」状态卡：头像 / 昵称 / UID / 登录有效徽标 + 「检测并刷新」+「退出当前账号」（带确认）；
+ * - 多账号时显示「已添加账号」管理列表（单账号时不重复展示当前账号行）：仅展示真实已登录账号（绝不渲染占坑行），点击切换 + 每行 `···` 菜单
  *   （「切换为此账号」「重新登录 / 刷新授权」「移除该账号」带二次确认）；
  * - 底部主操作：「+ 添加新微博账号」（追加模式，不清空已有账号）+「手动导入 Cookie」+ 可选「清理所有账号缓存」。
  */
@@ -221,21 +221,23 @@ fun AccountSettingsScreen(
                     }
                 }
 
-                item(key = "account_list_group") {
-                    RippoSectionGroup(
-                        title = "已添加账号（${visibleAccounts.size}）",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        visibleAccounts.forEachIndexed { index, account ->
-                            if (index > 0) RippoSectionDivider()
-                            AccountRow(
-                                account = account,
-                                isRemoving = removingAccountUid == account.uid,
-                                busy = isBusy,
-                                onSwitch = { if (!account.isActive) onSwitchAccount(account.uid) },
-                                onReauth = { onReauthAccount(account.uid) },
-                                onRequestRemove = { pendingRemoveUid = account.uid },
-                            )
+                if (visibleAccounts.size > 1) {
+                    item(key = "account_list_group") {
+                        RippoSectionGroup(
+                            title = "已添加账号（${visibleAccounts.size}）",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            visibleAccounts.forEachIndexed { index, account ->
+                                if (index > 0) RippoSectionDivider()
+                                AccountRow(
+                                    account = account,
+                                    isRemoving = removingAccountUid == account.uid,
+                                    busy = isBusy,
+                                    onSwitch = { if (!account.isActive) onSwitchAccount(account.uid) },
+                                    onReauth = { onReauthAccount(account.uid) },
+                                    onRequestRemove = { pendingRemoveUid = account.uid },
+                                )
+                            }
                         }
                     }
                 }
@@ -267,8 +269,8 @@ fun AccountSettingsScreen(
                             RippoSectionDivider()
                             RippoNavRow(
                                 title = "清理所有账号缓存",
-                                subtitle = "清理图片与临时缓存数据，不会移除已登录账号",
-                                icon = RippoIcons.Broom,
+                                subtitle = "仅清图片与临时缓存",
+                                icon = RippoIcons.Trash,
                                 iconContentDescription = "清理所有账号缓存",
                                 value = cacheSizeText.orEmpty(),
                                 onClick = { showClearCacheDialog = true },
@@ -492,7 +494,7 @@ private fun CurrentAccountStatusCard(
                         .testTag("account_verify_current"),
                 ) {
                     Text(
-                        text = if (checking) "检测中…" else "检测登录态 / 刷新信息",
+                        text = if (checking) "检测中…" else "检测并刷新",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (!checking && !busy) tokens.textPrimary else tokens.textTertiary,
                         maxLines = 1,
@@ -633,8 +635,8 @@ private fun AccountRow(
 private fun AccountImportCookieRow(onClick: () -> Unit) {
     RippoNavRow(
         title = "手动导入 Cookie",
-        subtitle = "粘贴已登录账号的 Cookie，追加到账号列表而不覆盖已有账号",
-        icon = RippoIcons.Shield,
+        subtitle = "追加导入，不覆盖已有账号",
+        icon = RippoIcons.ShieldKey,
         iconContentDescription = "手动导入 Cookie",
         value = "导入",
         onClick = onClick,

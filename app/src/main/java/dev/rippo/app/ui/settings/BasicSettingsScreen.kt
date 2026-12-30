@@ -31,8 +31,6 @@ data class BasicSettingsUiState(
     val preventDuplicateImageSave: Boolean = false,
     val clickImageToReturn: Boolean = true,
     val dragImageToReturn: Boolean = true,
-    /** Coil 图片缓存实时体积文案（如 "12.3 MB"）。 */
-    val imageCacheSizeText: String = "0 MB",
     val homeBackExitDirectly: Boolean = false,
     val imageSavePath: String = SavePathOptions.DEFAULT_IMAGE_PATH,
     val videoSavePath: String = SavePathOptions.DEFAULT_VIDEO_PATH,
@@ -45,9 +43,9 @@ data class BasicSettingsUiState(
 /**
  * 「基本设置」子页（§W5D-2 / §W5E-3）。
  *
- * 纯 state + callbacks 组件：不直接读 DataStore / 不直接访问缓存。
+ * 纯 state + callbacks 组件：不直接读 DataStore。
  * 覆盖：二级页面滑动后退、首页直接退出、图片返回与防重、图片/视频保存路径、
- * 清除图片缓存以及内置浏览器 / Custom Tabs 偏好。
+ * 以及内置浏览器 / Custom Tabs 偏好（图片缓存清理已归「数据与缓存」）。
  */
 @Composable
 fun BasicSettingsScreen(
@@ -58,7 +56,6 @@ fun BasicSettingsScreen(
     onPreventDuplicateImageSaveChange: (Boolean) -> Unit = {},
     onClickImageToReturnChange: (Boolean) -> Unit = {},
     onDragImageToReturnChange: (Boolean) -> Unit = {},
-    onClearImageCache: () -> Unit = {},
     onHomeBackExitDirectlyChange: (Boolean) -> Unit = {},
     onImageSavePathChange: (String) -> Unit = {},
     onVideoSavePathChange: (String) -> Unit = {},

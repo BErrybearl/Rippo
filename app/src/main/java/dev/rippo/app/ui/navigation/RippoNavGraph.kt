@@ -210,7 +210,6 @@ import dev.rippo.app.ui.settings.HomeTabReselectAction
 import dev.rippo.app.ui.settings.RippoNightBackground
 import dev.rippo.app.ui.settings.MediaAndDataSettingsScreen
 import dev.rippo.app.ui.settings.NavigationSettingsScreen
-import dev.rippo.app.ui.settings.NightThemeOption
 import dev.rippo.app.ui.settings.PredictiveBackMode
 import dev.rippo.app.ui.settings.ReadingHabitsScreen
 import dev.rippo.app.ui.settings.ReadingHabitsUiState
@@ -1263,7 +1262,6 @@ fun RippoMainShell(
                 preventDuplicateImageSave = preferences.state.preventDuplicateImageSave,
                 clickImageToReturn = preferences.state.clickImageToReturn,
                 dragImageToReturn = preferences.state.dragImageToReturn,
-                imageCacheSizeText = cacheSizeText,
                 homeBackExitDirectly = preferences.state.homeBackExitDirectly,
                 imageSavePath = preferences.state.imageSavePath,
                 videoSavePath = preferences.state.videoSavePath,
@@ -1308,12 +1306,6 @@ fun RippoMainShell(
             onDragImageToReturnChange = { enabled ->
                 if (container != null) {
                     scope.launch { container.preferencesRepository.setDragImageToReturn(enabled) }
-                }
-            },
-            onClearImageCache = {
-                scope.launch {
-                    clearAppCacheDir(context)
-                    cacheSizeText = computeCacheSizeLabel(context)
                 }
             },
             onHomeBackExitDirectlyChange = { enabled ->
@@ -1361,27 +1353,12 @@ fun RippoMainShell(
     fun ReadingHabitsRouteBody() {
         ReadingHabitsScreen(
             state = ReadingHabitsUiState(
-                defaultNightTheme = if (preferences.state.defaultNightTheme == "AMOLED_BLACK") {
-                    NightThemeOption.AMOLED_BLACK
-                } else {
-                    NightThemeOption.DARK_SLATE
-                },
-                nightModeFollowSystem = preferences.state.nightModeFollowSystem,
                 imageAdaptNightMode = preferences.state.imageAdaptNightMode,
                 likeByLongPress = preferences.state.likeByLongPress,
                 showRecentlyLiked = preferences.state.showRecentlyLiked,
                 autoRefreshOnLaunch = preferences.state.autoRefreshOnLaunch,
                 autoRefreshOnGroupSwitch = preferences.state.autoRefreshOnGroupSwitch,
-                homeTabReselectAction = if (preferences.state.homeTabReselectAction == "REFRESH") {
-                    HomeTabReselectAction.REFRESH
-                } else {
-                    HomeTabReselectAction.SCROLL_TO_TOP
-                },
                 commentThreadDisplay = preferences.state.commentThreadDisplay,
-                videoPlayDefaultFullscreen = preferences.state.videoPlayDefaultFullscreen,
-                videoGestureControlDisabled = preferences.state.videoGestureControlDisabled,
-                videoAutoCloseOnEnd = preferences.state.videoAutoCloseOnEnd,
-                videoDoubleTapSeekEnabled = preferences.state.videoDoubleTapSeekEnabled,
                 hapticFeedbackEnabled = preferences.state.hapticFeedbackEnabled,
                 likeFailureToastEnabled = preferences.state.likeFailureToastEnabled,
                 commentThreadTimeFirst = preferences.state.commentThreadTimeFirst,
@@ -1393,17 +1370,6 @@ fun RippoMainShell(
                 badgeReminderTypes = preferences.state.badgeReminderTypes,
             ),
             onBack = { popRoute() },
-            onOpenThemeStyle = { pushRoute(RippoRoute.ThemeStyle) },
-            onDefaultNightThemeChange = { option ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setDefaultNightTheme(option.name) }
-                }
-            },
-            onNightModeFollowSystemChange = { enabled ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setNightModeFollowSystem(enabled) }
-                }
-            },
             onImageAdaptNightModeChange = { enabled ->
                 if (container != null) {
                     scope.launch { container.preferencesRepository.setImageAdaptNightMode(enabled) }
@@ -1429,34 +1395,9 @@ fun RippoMainShell(
                     scope.launch { container.preferencesRepository.setAutoRefreshOnGroupSwitch(enabled) }
                 }
             },
-            onHomeTabReselectActionChange = { action ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setHomeTabReselectAction(action.name) }
-                }
-            },
             onCommentThreadDisplayChange = { enabled ->
                 if (container != null) {
                     scope.launch { container.preferencesRepository.setCommentThreadDisplay(enabled) }
-                }
-            },
-            onVideoPlayDefaultFullscreenChange = { enabled ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setVideoPlayDefaultFullscreen(enabled) }
-                }
-            },
-            onVideoGestureControlDisabledChange = { enabled ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setVideoGestureControlDisabled(enabled) }
-                }
-            },
-            onVideoAutoCloseOnEndChange = { enabled ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setVideoAutoCloseOnEnd(enabled) }
-                }
-            },
-            onVideoDoubleTapSeekEnabledChange = { enabled ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setVideoDoubleTapSeekEnabled(enabled) }
                 }
             },
             onHapticFeedbackEnabledChange = { enabled ->
@@ -1514,18 +1455,6 @@ fun RippoMainShell(
             onPreviewHotCommentsChange = { enabled ->
                 if (container != null) {
                     scope.launch { container.preferencesRepository.setPreviewHotComments(enabled) }
-                }
-            },
-            disableVideoAutoRotate = preferences.state.disableVideoAutoRotate,
-            onDisableVideoAutoRotateChange = { enabled ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setDisableVideoAutoRotate(enabled) }
-                }
-            },
-            hideMediaTopBarByDefault = preferences.state.hideMediaTopBarByDefault,
-            onHideMediaTopBarByDefaultChange = { enabled ->
-                if (container != null) {
-                    scope.launch { container.preferencesRepository.setHideMediaTopBarByDefault(enabled) }
                 }
             },
         )
@@ -2664,11 +2593,6 @@ fun RippoMainShell(
                                 }
                             }
                         },
-                        onAutoHideTopBarChange = { enabled ->
-                            if (container != null) {
-                                scope.launch { container.preferencesRepository.setAutoHideTopBar(enabled) }
-                            }
-                        },
                         onBottomBarIconOnlyChange = { enabled ->
                             if (container != null) {
                                 scope.launch {
@@ -2781,6 +2705,16 @@ fun RippoMainShell(
                         onHideShareFriendListChange = { enabled ->
                             if (container != null) {
                                 scope.launch { container.preferencesRepository.setHideShareFriendList(enabled) }
+                            }
+                        },
+                        homeTabReselectAction = if (preferences.state.homeTabReselectAction == "REFRESH") {
+                            HomeTabReselectAction.REFRESH
+                        } else {
+                            HomeTabReselectAction.SCROLL_TO_TOP
+                        },
+                        onHomeTabReselectActionChange = { action ->
+                            if (container != null) {
+                                scope.launch { container.preferencesRepository.setHomeTabReselectAction(action.name) }
                             }
                         },
                         onBack = { popRoute() },
@@ -2943,6 +2877,36 @@ fun RippoMainShell(
                                 scope.launch { container.preferencesRepository.setDefaultVideoQuality(next.name) }
                             } else {
                                 localVideoQuality = next
+                            }
+                        },
+                        onVideoPlayDefaultFullscreenChange = { enabled ->
+                            if (container != null) {
+                                scope.launch { container.preferencesRepository.setVideoPlayDefaultFullscreen(enabled) }
+                            }
+                        },
+                        onVideoGestureControlDisabledChange = { enabled ->
+                            if (container != null) {
+                                scope.launch { container.preferencesRepository.setVideoGestureControlDisabled(enabled) }
+                            }
+                        },
+                        onVideoAutoCloseOnEndChange = { enabled ->
+                            if (container != null) {
+                                scope.launch { container.preferencesRepository.setVideoAutoCloseOnEnd(enabled) }
+                            }
+                        },
+                        onVideoDoubleTapSeekEnabledChange = { enabled ->
+                            if (container != null) {
+                                scope.launch { container.preferencesRepository.setVideoDoubleTapSeekEnabled(enabled) }
+                            }
+                        },
+                        onDisableVideoAutoRotateChange = { enabled ->
+                            if (container != null) {
+                                scope.launch { container.preferencesRepository.setDisableVideoAutoRotate(enabled) }
+                            }
+                        },
+                        onHideMediaTopBarByDefaultChange = { enabled ->
+                            if (container != null) {
+                                scope.launch { container.preferencesRepository.setHideMediaTopBarByDefault(enabled) }
                             }
                         },
                         cacheSizeText = cacheSizeText,

@@ -18,6 +18,7 @@ import dev.rippo.app.ui.navigation.DrawerCoverStyle
  *
  * 所有单项选择（侧栏封面、导航栏模式、首页FAB按钮、默认启动页）统一使用
  * [SettingsSingleChoiceRow] 弹出单选菜单，消除拥挤的 inline 胶囊墙。
+ * R2-5：「重复点击首页 Tab 行为」自阅读习惯迁入「手势与滚动」。
  */
 @Composable
 fun NavigationSettingsScreen(
@@ -25,7 +26,9 @@ fun NavigationSettingsScreen(
     onVisibleTabsChange: (List<BottomTab>) -> Unit,
     onStartupTabChange: (BottomTab) -> Unit,
     onDoubleTapHomeRefreshChange: (Boolean) -> Unit,
-    onAutoHideTopBarChange: (Boolean) -> Unit,
+    // 旧签名兼容占位：V6.6 已移除「顶栏自动收起」开关，调用方仍传该参数但不再生效。
+    @Suppress("UNUSED_PARAMETER")
+    onAutoHideTopBarChange: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onBottomBarIconOnlyChange: (Boolean) -> Unit = {},
@@ -54,6 +57,8 @@ fun NavigationSettingsScreen(
     onPipCloseButtonOnLeftChange: (Boolean) -> Unit = {},
     hideShareFriendList: Boolean = false,
     onHideShareFriendListChange: (Boolean) -> Unit = {},
+    homeTabReselectAction: HomeTabReselectAction = HomeTabReselectAction.SCROLL_TO_TOP,
+    onHomeTabReselectActionChange: (HomeTabReselectAction) -> Unit = {},
 ) {
     val showGroups = BottomTab.GROUPS in preferences.visibleTabs
     val showDiscover = BottomTab.DISCOVER in preferences.visibleTabs
@@ -104,6 +109,13 @@ fun NavigationSettingsScreen(
     }
     val selectedStartupTab = availableTabs.firstOrNull { it == preferences.startupTab }
         ?: availableTabs.first()
+    val reselectOptions = HomeTabReselectAction.entries.map { action ->
+        SettingsChoiceOption(
+            value = action,
+            label = action.label,
+            testTag = "home_tab_reselect_option_${action.name}",
+        )
+    }
 
     fun updateTabVisibility(tab: BottomTab, visible: Boolean) {
         val updated = BottomTab.entries.filter { candidate ->
@@ -355,6 +367,15 @@ fun NavigationSettingsScreen(
                         checked = preferences.doubleTapHomeRefresh,
                         onCheckedChange = onDoubleTapHomeRefreshChange,
                         switchTestTag = "toggle_double_tap_refresh",
+                    )
+                    RippoSectionDivider()
+                    SettingsSingleChoiceRow(
+                        title = "重复点击首页 Tab 行为",
+                        options = reselectOptions,
+                        selectedValue = homeTabReselectAction,
+                        dialogTestTag = "dialog_home_tab_reselect_action",
+                        onSelect = onHomeTabReselectActionChange,
+                        modifier = Modifier.testTag("row_home_tab_reselect_action"),
                     )
                 }
             }

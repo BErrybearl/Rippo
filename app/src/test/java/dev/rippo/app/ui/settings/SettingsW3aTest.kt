@@ -73,7 +73,7 @@ class SettingsW3aTest {
 
         // 三组标题：滚到各组首个分类后应已组合在树中（W5D-1 统一后的新标题）。
         list.performScrollToNode(hasTestTag("settings_category_APPEARANCE"))
-        composeRule.onNodeWithText("微博样式").assertExists()
+        composeRule.onNodeWithText("字体与卡片样式").assertExists()
         list.performScrollToNode(hasTestTag("settings_category_FILTER"))
         composeRule.onNodeWithText("内容过滤与屏蔽").assertExists()
         // 过滤徽标精简为「N 条规则」，不挤断左侧标题「内容过滤与屏蔽」。
