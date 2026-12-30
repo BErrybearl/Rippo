@@ -1,5 +1,6 @@
 package dev.rippo.app.domain.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED_BLACK }
@@ -9,7 +10,14 @@ enum class MediaType { IMAGE, GIF, LIVE_PHOTO, VIDEO }
 enum class FilterScope { POST, REPOST, COMMENT }
 enum class CommentSort { HOT, TIME }
 
+/**
+ * R3-3 Compose 稳定性约定：RippoUser / RippoMedia / RippoPageCard / RippoPost / RippoComment
+ * 全部字段为 val，`List` 字段（media/topics/hotCommentPreviews/subComments）一律只读且整体替换、
+ * 不在原地增删，因此可安全标注 `@Immutable`（等价声明见 app/compose_compiler_config.conf）。
+ * 序列化字段名与顺序保持不变。
+ */
 @Serializable
+@Immutable
 data class RippoUser(
     val id: String,
     val screenName: String,
@@ -29,6 +37,7 @@ data class RippoUser(
 )
 
 @Serializable
+@Immutable
 data class RippoMedia(
     val id: String,
     val type: MediaType,
@@ -45,6 +54,7 @@ data class RippoMedia(
 )
 
 @Serializable
+@Immutable
 data class RippoPageCard(
     val title: String = "",
     val pagePicUrl: String = "",
@@ -53,6 +63,7 @@ data class RippoPageCard(
 )
 
 @Serializable
+@Immutable
 data class RippoPost(
     val id: String,
     val author: RippoUser,
@@ -97,6 +108,7 @@ data class RippoPost(
 }
 
 @Serializable
+@Immutable
 data class RippoComment(
     val id: String,
     val author: RippoUser,
