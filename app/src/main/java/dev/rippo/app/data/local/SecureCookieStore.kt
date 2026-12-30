@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import dev.rippo.app.data.api.CookieProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -140,6 +143,31 @@ data class CookieEntry(
 }
 
 /**
+ * Read-only session state for UI and observers. Deliberately carries only the
+ * active account uid and two booleans: cookie values, XSRF tokens and every
+ * other credential stay inside [SecureCookieStore] and are never exposed here.
+ */
+data class SessionSnapshot(
+    val uid: String? = null,
+    val hasValidSession: Boolean = false,
+    val hasAlc: Boolean = false,
+)
+
+/**
+ * Outcome of loading the encrypted session record from storage, so callers can
+ * tell "never logged in / logged out" apart from "stored credentials are
+ * unreadable (e.g. AndroidKeyStore key was invalidated)".
+ */
+enum class SessionStatus {
+    /** No encrypted session record is stored. */
+    ABSENT,
+    /** A session record was decrypted and parsed successfully. */
+    PRESENT,
+    /** A record exists but decryption or parsing failed; it is not a clean logout. */
+    DECRYPT_FAILED,
+}
+
+/**
  * Encrypted, domain/path-isolated cookie vault: `uid -> domain -> entries`.
  *
  * Cookies are assembled per request from the actual `(host, path, secure)` triple;
@@ -180,6 +208,38 @@ class SecureCookieStore(
     private val lock = Any()
 
     private inline fun <T> locked(block: () -> T): T = synchronized(lock, block)
+
+    /**
+     * In-memory cache of the decrypted vault. Only [Unloaded] touches
+     * [storage]/[cipher]; steady-state reads are served from memory without an
+     * AndroidKeyStore Binder round-trip. [writeRecord] and [clearSession]
+     * replace the state atomically, so the cache never goes stale relative to
+     * this store instance.
+     */
+    private sealed interface CachedSession {
+        data object Unloaded : CachedSession
+        data object Absent : CachedSession
+        data class Loaded(val record: SessionRecord) : CachedSession
+        data class Failed(val reason: String) : CachedSession
+    }
+
+    @Volatile
+    private var cachedSession: CachedSession = CachedSession.Unloaded
+
+    private val _sessionSnapshotFlow = MutableStateFlow(SessionSnapshot())
+    private val sessionSnapshotReadOnly: StateFlow<SessionSnapshot> = _sessionSnapshotFlow.asStateFlow()
+
+    /**
+     * Read-only snapshot stream (only `uid` / `hasValidSession` / `hasAlc`).
+     * The first access lazily loads the vault once, so constructing the store
+     * never touches AndroidKeyStore and pre-existing storage content written
+     * before the first read is still observed.
+     */
+    val sessionSnapshotFlow: StateFlow<SessionSnapshot>
+        get() {
+            locked { resolveSessionLocked() }
+            return sessionSnapshotReadOnly
+        }
 
     @Serializable
     private data class SessionRecord(
@@ -593,14 +653,8 @@ class SecureCookieStore(
 
     fun hasValidSession(): Boolean {
         locked {
-        val record = readRecord() ?: return false
-        val now = nowMs()
-        val bucket = record.buckets[bucketKey(record.uid)] ?: return false
-        return bucket.values.flatten().any {
-            it.name == SUB_COOKIE_NAME && it.value.isNotBlank() && !isDeletedValue(it.value) &&
-                !isExpired(it, now) &&
-                (isUsableDomain(it.domain) || canLendSiblingAuth(it.domain, it.name))
-        }
+            val record = readRecord() ?: return false
+            return recordHasValidSession(record, nowMs())
         }
     }
 
@@ -613,13 +667,7 @@ class SecureCookieStore(
     fun hasAlc(): Boolean {
         locked {
             val record = readRecord() ?: return false
-            val now = nowMs()
-            val bucket = record.buckets[bucketKey(record.uid)] ?: return false
-            return bucket.values.flatten().any {
-                it.name == ALC_COOKIE_NAME && it.value.isNotBlank() &&
-                    !isDeletedValue(it.value) && !isExpired(it, now) &&
-                    (isUsableDomain(it.domain) || isSinaAuthSourceDomain(it.domain))
-            }
+            return recordHasAlc(record, nowMs())
         }
     }
 
@@ -752,24 +800,64 @@ class SecureCookieStore(
         domainMatches(domain, "m.weibo.cn") || domainMatches(domain, "weibo.com")
 
     fun clearSession() {
-        locked { storage.remove(KEY_SESSION_ENC) }
+        locked {
+            storage.remove(KEY_SESSION_ENC)
+            cachedSession = CachedSession.Absent
+            publishSnapshotLocked(CachedSession.Absent)
+        }
         runCatching { onSessionCleared() }.let { }
     }
 
     fun clear() = clearSession()
 
+    /**
+     * Explicit load outcome: [SessionStatus.ABSENT] (never logged in / cleared)
+     * vs [SessionStatus.DECRYPT_FAILED] (stored record unreadable). The legacy
+     * null-returning APIs stay source- and behaviour-compatible and map both
+     * failure kinds to "no session".
+     */
+    fun sessionStatus(): SessionStatus = locked {
+        when (resolveSessionLocked()) {
+            CachedSession.Absent -> SessionStatus.ABSENT
+            is CachedSession.Loaded -> SessionStatus.PRESENT
+            is CachedSession.Failed -> SessionStatus.DECRYPT_FAILED
+            CachedSession.Unloaded -> error("Session cache was not resolved")
+        }
+    }
+
     // ---- internals ----
 
-    private fun readRecord(): SessionRecord? {
-        val encoded = storage.getString(KEY_SESSION_ENC) ?: return null
-        val plain = runCatching {
-            cipher.decrypt(Base64.getDecoder().decode(encoded)).toString(Charsets.UTF_8)
-        }.getOrNull() ?: return null
+    /** Must be called while holding [lock]. */
+    private fun readRecord(): SessionRecord? =
+        (resolveSessionLocked() as? CachedSession.Loaded)?.record
+
+    /** Must be called while holding [lock]. */
+    private fun resolveSessionLocked(): CachedSession {
+        val cached = cachedSession
+        val resolved = if (cached is CachedSession.Unloaded) {
+            loadSessionLocked().also { cachedSession = it }
+        } else {
+            cached
+        }
+        publishSnapshotLocked(resolved)
+        return resolved
+    }
+
+    /** Must be called while holding [lock]. */
+    private fun loadSessionLocked(): CachedSession {
+        val encoded = storage.getString(KEY_SESSION_ENC) ?: return CachedSession.Absent
+        val plain = try {
+            val cipherBytes = Base64.getDecoder().decode(encoded)
+            cipher.decrypt(cipherBytes).toString(Charsets.UTF_8)
+        } catch (t: Throwable) {
+            // Attribution only: never echo ciphertext or exception messages.
+            return CachedSession.Failed(t.javaClass.simpleName.ifBlank { "DecryptFailed" })
+        }
         runCatching {
-            return json.decodeFromString(SessionRecord.serializer(), plain)
-        }.let { }
+            json.decodeFromString(SessionRecord.serializer(), plain)
+        }.getOrNull()?.let { return CachedSession.Loaded(it) }
         // Migration from the previous flat format.
-        return runCatching {
+        val migrated = runCatching {
             val legacy = json.decodeFromString(LegacySessionRecord.serializer(), plain)
             val entries = legacy.cookies.entries.map { (name, value) ->
                 CookieEntry(name = name, value = value, domain = "", path = "/")
@@ -779,12 +867,58 @@ class SecureCookieStore(
                 buckets = mapOf(bucketKey(legacy.uid) to mapOf("" to entries))
             )
         }.getOrNull()
+        return if (migrated != null) {
+            CachedSession.Loaded(migrated)
+        } else {
+            CachedSession.Failed("UnreadableSessionPayload")
+        }
     }
 
     private fun writeRecord(record: SessionRecord) {
         val payload = json.encodeToString(SessionRecord.serializer(), record)
         val encrypted = cipher.encrypt(payload.toByteArray(Charsets.UTF_8))
         storage.putString(KEY_SESSION_ENC, Base64.getEncoder().encodeToString(encrypted))
+        // Publish only after the encrypted write succeeds so a failing storage
+        // write never leaves the cache claiming an unpersisted record.
+        val loaded = CachedSession.Loaded(record)
+        cachedSession = loaded
+        publishSnapshotLocked(loaded)
+    }
+
+    /** Must be called while holding [lock]. */
+    private fun publishSnapshotLocked(state: CachedSession) {
+        val record = (state as? CachedSession.Loaded)?.record
+        val snapshot = if (record == null) {
+            SessionSnapshot()
+        } else {
+            val now = nowMs()
+            SessionSnapshot(
+                uid = record.uid?.takeIf { it.isNotBlank() },
+                hasValidSession = recordHasValidSession(record, now),
+                hasAlc = recordHasAlc(record, now),
+            )
+        }
+        if (_sessionSnapshotFlow.value != snapshot) {
+            _sessionSnapshotFlow.value = snapshot
+        }
+    }
+
+    private fun recordHasValidSession(record: SessionRecord, now: Long): Boolean {
+        val bucket = record.buckets[bucketKey(record.uid)] ?: return false
+        return bucket.values.flatten().any {
+            it.name == SUB_COOKIE_NAME && it.value.isNotBlank() && !isDeletedValue(it.value) &&
+                !isExpired(it, now) &&
+                (isUsableDomain(it.domain) || canLendSiblingAuth(it.domain, it.name))
+        }
+    }
+
+    private fun recordHasAlc(record: SessionRecord, now: Long): Boolean {
+        val bucket = record.buckets[bucketKey(record.uid)] ?: return false
+        return bucket.values.flatten().any {
+            it.name == ALC_COOKIE_NAME && it.value.isNotBlank() &&
+                !isDeletedValue(it.value) && !isExpired(it, now) &&
+                (isUsableDomain(it.domain) || isSinaAuthSourceDomain(it.domain))
+        }
     }
 
     private fun mutableBuckets(record: SessionRecord): MutableMap<String, MutableMap<String, MutableList<CookieEntry>>> {
