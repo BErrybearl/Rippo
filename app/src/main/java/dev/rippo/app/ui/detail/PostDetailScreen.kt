@@ -54,7 +54,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.rippo.app.core.designsystem.RippoAvatar
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
@@ -2240,7 +2240,7 @@ private fun CommentFloorItem(
     imageLoadQuality: String = "AUTO",
 ) {
     val tokens = LocalRippoThemeTokens.current
-    val emoticonRegistryVersion by WeiboEmoticonRegistry.version.collectAsState()
+    val emoticonRegistryVersion by WeiboEmoticonRegistry.version.collectAsStateWithLifecycle()
     val highlightColor by animateColorAsState(
         targetValue = if (highlighted) detailRootCommentHighlightColor(tokens) else tokens.cardSurface,
         animationSpec = tween(durationMillis = DETAIL_TARGET_COMMENT_FADE_MS),

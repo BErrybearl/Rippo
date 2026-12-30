@@ -42,7 +42,6 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.designsystem.RippoAvatar
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
 import dev.rippo.app.core.designsystem.RippoEmptyErrorStateKind
@@ -157,7 +157,7 @@ fun UserProfileRoute(
             coroutineScope = scope,
         )
     }
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resolvedIsSelf = isSelf || (
         !currentUid.isNullOrBlank() &&
             currentUid.trim() == (state.profile?.user?.id ?: uid)?.trim()

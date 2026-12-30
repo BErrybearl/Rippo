@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
 import dev.rippo.app.core.designsystem.RippoEmptyErrorStateKind
 import dev.rippo.app.core.designsystem.RippoSectionGroup
@@ -124,7 +124,7 @@ fun SuperTopicFeedRoute(
             coroutineScope = scope,
         )
     }
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     SuperTopicFeedScreen(
         state = state,
         callbacks = SuperTopicFeedCallbacks(

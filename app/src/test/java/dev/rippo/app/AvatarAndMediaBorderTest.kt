@@ -239,7 +239,7 @@ class AvatarAndMediaBorderTest {
             source.contains("onSuccess = { imageLoaded"),
         )
         assertTrue("需使用 rememberAsyncImagePainter", source.contains("rememberAsyncImagePainter("))
-        assertTrue("需收集 painter.state", source.contains("collectAsState()"))
+        assertTrue("需收集 painter.state", source.contains("collectAsStateWithLifecycle()"))
         assertTrue(
             "需按 AsyncImagePainter.State.Success 判断图片成功",
             source.contains("painterState is AsyncImagePainter.State.Success"),
