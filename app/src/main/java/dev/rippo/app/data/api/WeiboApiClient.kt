@@ -34,6 +34,9 @@ class WeiboApiException(
  * (except cancellation) it automatically falls back to
  * `m.weibo.cn/feed/friends`. Failures are classified into [OnlineFailureKind]s
  * and never swallowed into empty pages.
+ *
+ * 文案口径：`fetchSessionConfig` 属于会话校验路径，使用 [OnlineFailureKind.authUserMessage]；
+ * 时间线、分组等普通数据请求使用 [OnlineFailureKind.generalUserMessage]，断网不再误报“验证登录状态失败”。
  */
 class WeiboApiClient(
     private val httpClient: OkHttpClient,
@@ -42,7 +45,8 @@ class WeiboApiClient(
     private val webBaseUrl: String = DEFAULT_WEB_BASE_URL
 ) {
     suspend fun fetchSessionConfig(): WeiboSessionConfig {
-        val result = executeGet("$mobileBaseUrl/api/config")
+        // 会话配置校验属于登录/心跳路径，保留认证文案。
+        val result = executeGet("$mobileBaseUrl/api/config", authPath = true)
         return parser.parseSessionConfig(result.body)
     }
 
@@ -103,7 +107,7 @@ class WeiboApiClient(
             val kind = OnlineFailureKind.fromThrowable(this)
             WeiboApiException(
                 httpStatus = -1,
-                message = kind.userMessage,
+                message = kind.generalUserMessage,
                 cause = this,
                 failureKind = kind
             )
@@ -155,7 +159,10 @@ class WeiboApiClient(
         val responseShape: OnlineResponseShape
     )
 
-    internal suspend fun executeGet(url: String): GetResult = suspendCancellableCoroutine { cont ->
+    internal suspend fun executeGet(
+        url: String,
+        authPath: Boolean = false
+    ): GetResult = suspendCancellableCoroutine { cont ->
         val request = Request.Builder()
             .url(url)
             .get()
@@ -169,7 +176,7 @@ class WeiboApiClient(
                     cont.resumeWithException(
                         WeiboApiException(
                             httpStatus = -1,
-                            message = kind.userMessage,
+                            message = kind.messageFor(authPath),
                             cause = e,
                             failureKind = kind,
                             responseShape = OnlineResponseShape.NO_RESPONSE
@@ -192,7 +199,7 @@ class WeiboApiClient(
                             cont.resumeWithException(
                                 WeiboApiException(
                                     httpStatus = resp.code,
-                                    message = kind.userMessage,
+                                    message = kind.messageFor(authPath),
                                     failureKind = kind,
                                     responseShape = shape
                                 )
@@ -208,7 +215,7 @@ class WeiboApiClient(
                             cont.resumeWithException(
                                 WeiboApiException(
                                     httpStatus = resp.code,
-                                    message = kind.userMessage,
+                                    message = kind.messageFor(authPath),
                                     failureKind = kind,
                                     responseShape = shape
                                 )
