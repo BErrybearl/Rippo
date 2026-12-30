@@ -296,6 +296,7 @@ private fun profileLinkUrl(uid: String): String = "https://weibo.com/u/${uid.tri
  *
  * - 顶部横幅 + 左上角侧栏菜单按钮（唯一「设置」入口位于侧边栏）+ 右上角搜索/复制链接菜单
  * - 重叠圆形头像 + 昵称/性别/简介/属地 + 可点击统计行（关注 / 粉丝 / 微博）
+ * - 关于 Tab 不再重复画第二张身份卡：UID 与性别/简介/属地一并轻量收归顶部资料区，关于直接从「我的工具」开始
  * - 横向药丸子标签：`关于` | `微博(N)` | `相册` | `收藏` | `赞过`
  * - **本页不渲染任何设置按钮或设置分组**，设置统一收归 `MainDrawerContent`。
  */
@@ -493,19 +494,6 @@ fun ProfileScreen(
 
                             when (selectedTab) {
                                 ProfileHubTab.ABOUT -> {
-                                    item(key = "about_identity") {
-                                        ProfileAboutIdentityCard(
-                                            user = state.currentUser,
-                                            displayName = displayName,
-                                            displayBio = displayBio,
-                                            gender = state.gender,
-                                            location = state.location,
-                                            modifier = Modifier.padding(
-                                                horizontal = 14.dp,
-                                                vertical = 6.dp,
-                                            ),
-                                        )
-                                    }
                                     item(key = "about_features") {
                                         ProfileAboutFeaturesCard(
                                             readLaterCount = state.readLaterItems.size,
@@ -1143,17 +1131,48 @@ private fun ProfileHubHeader(
                 )
             }
 
-            if (location.isNotBlank()) {
-                val trimmed = location.trim()
-                val label = if (trimmed.startsWith("IP")) trimmed else "IP 属地：$trimmed"
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tokens.textTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("profile_location"),
-                )
+            // 身份元信息轻量并排一行：UID（去占位）+ IP 属地，替代「关于」里重复的整张身份卡。
+            val uidText = user.id.trim().takeIf { it.isNotBlank() && !isPlaceholderAccountUid(it) }
+            val hasLocation = location.isNotBlank()
+            if (uidText != null || hasLocation) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("profile_meta_row"),
+                ) {
+                    if (uidText != null) {
+                        Text(
+                            text = "UID $uidText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("profile_uid"),
+                        )
+                    }
+                    if (uidText != null && hasLocation) {
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.textTertiary,
+                            maxLines = 1,
+                        )
+                    }
+                    if (hasLocation) {
+                        val trimmed = location.trim()
+                        val label = if (trimmed.startsWith("IP")) trimmed else "IP 属地：$trimmed"
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("profile_location"),
+                        )
+                    }
+                }
             }
 
             // Inline Hobo-style stats row: 292 关注  11 粉丝  221 微博
@@ -1266,87 +1285,6 @@ private fun ProfileHubTabBar(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfileAboutIdentityCard(
-    user: RippoUser,
-    displayName: String,
-    displayBio: String?,
-    gender: String?,
-    location: String,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalRippoThemeTokens.current
-    val genderLabel = when (gender?.trim()?.lowercase()) {
-        "m", "male", "男" -> "男"
-        "f", "female", "女" -> "女"
-        else -> null
-    }
-    RippoSectionGroup(modifier = modifier.testTag("profile_about_identity_card")) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RippoAvatar(
-                screenName = displayName,
-                avatarUrl = user.avatarUrl,
-                size = 52.dp,
-                verified = user.verified,
-                verifiedType = user.verifiedType,
-                verifiedTypeExt = user.verifiedTypeExt,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = tokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (user.id.isNotBlank() && !isPlaceholderAccountUid(user.id)) {
-                    Text(
-                        text = "UID ${user.id}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.textSecondary,
-                        maxLines = 1,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                if (displayBio != null) {
-                    Text(
-                        text = displayBio,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.textTertiary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                val metaParts = buildList {
-                    if (location.isNotBlank()) {
-                        val trimmed = location.trim()
-                        add(if (trimmed.startsWith("IP")) trimmed else "IP 属地：$trimmed")
-                    }
-                    if (genderLabel != null) add(genderLabel)
-                }
-                if (metaParts.isNotEmpty()) {
-                    Text(
-                        text = metaParts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
