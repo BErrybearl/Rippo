@@ -18,6 +18,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,10 +32,29 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.rippo.app.core.icons.RippoIcons
 import dev.rippo.app.core.theme.LocalRippoDensity
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
+import dev.rippo.app.core.theme.RippoThemeTokens
+
+/**
+ * 设置中心统一视觉标准（V4）：导航行/开关行/分段行/滑杆行与设置页旧 API 适配共用这一套尺寸与字号，
+ * 避免 52dp/14sp 与 56/60dp/15.5sp 两套标准继续漂移。
+ */
+val RippoSettingsRowMinHeight: Dp = 56.dp
+val RippoSettingsRowSubtitleMinHeight: Dp = 60.dp
+val RippoSettingsRowHorizontalPadding: Dp = 16.dp
+// 垂直方向仅留 4dp：M3 Switch 自带 48dp 触控高度，配合 4dp*2 内边距正好得到 56/60dp 行高。
+val RippoSettingsRowVerticalPadding: Dp = 4.dp
+val RippoSettingsTitleSubtitleSpacing: Dp = 4.dp
+val RippoSettingsTitleFontSize: TextUnit = 15.sp
+val RippoSettingsTitleLineHeight: TextUnit = 21.sp
+val RippoSettingsSubtitleFontSize: TextUnit = 13.sp
+val RippoSettingsSubtitleLineHeight: TextUnit = 18.sp
 
 /** 设置行左侧 20dp 单色线性图标（V4 方案 3A：去除淡蓝底方盒）。 */
 @Composable
@@ -48,7 +69,33 @@ private fun RippoSettingsRowIcon(icon: ImageVector, contentDescription: String?)
 }
 
 /**
- * 52dp 单行导航行：左侧柔色图标 + 标题（可选副标题）+ 右侧实时值徽标 + `›`。
+ * 设置开关统一 V4 主题配色：开启轨道用主题强调色（accent）、关闭轨道用 surfaceHigh，
+ * 深色主题下开启态缩略图用深墨色保证对比度；RippoToggleRow 与旧 SettingsToggleRow 共用。
+ */
+@Composable
+fun rippoSettingsSwitchColors(
+    tokens: RippoThemeTokens = LocalRippoThemeTokens.current,
+): SwitchColors {
+    val checkedThumb = if (tokens.isDark) Color(0xFF0B1526) else Color.White
+    return SwitchDefaults.colors(
+        checkedThumbColor = checkedThumb,
+        checkedTrackColor = tokens.accent,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = tokens.textSecondary,
+        uncheckedTrackColor = tokens.surfaceHigh,
+        uncheckedBorderColor = tokens.outline,
+        disabledCheckedThumbColor = checkedThumb.copy(alpha = 0.6f),
+        disabledCheckedTrackColor = tokens.accent.copy(alpha = 0.38f),
+        disabledUncheckedThumbColor = tokens.textTertiary,
+        disabledUncheckedTrackColor = tokens.surfaceHigh.copy(alpha = 0.5f),
+        disabledUncheckedBorderColor = tokens.hairline,
+    )
+}
+
+/**
+ * 设置导航行（统一标准）：单行最少 56dp、带副标题最少 60dp；
+ * 左侧图标 + 标题 15sp（可选副标题 13sp）+ 右侧实时值徽标 + `›`。
+ * 整行（含左右内边距）都是点击热区；[showChevron] 供不需要右箭头的场景关闭。
  */
 @Composable
 fun RippoNavRow(
@@ -60,9 +107,11 @@ fun RippoNavRow(
     value: String? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    showChevron: Boolean = true,
 ) {
     val tokens = LocalRippoThemeTokens.current
-    val rowHeight = LocalRippoDensity.current.settingsRowHeight
+    val hasSubtitle = !subtitle.isNullOrBlank()
+    val rowHeight = if (hasSubtitle) RippoSettingsRowSubtitleMinHeight else RippoSettingsRowMinHeight
     val titleColor = if (enabled) tokens.textPrimary else tokens.textTertiary
 
     var rowModifier = modifier
@@ -74,30 +123,38 @@ fun RippoNavRow(
             .semantics { role = Role.Button }
             .clickable(enabled = enabled, onClick = onClick)
     }
-    rowModifier = rowModifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    rowModifier = rowModifier.padding(
+        horizontal = RippoSettingsRowHorizontalPadding,
+        vertical = RippoSettingsRowVerticalPadding,
+    )
 
     Row(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) {
             RippoSettingsRowIcon(icon = icon, contentDescription = iconContentDescription)
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(RippoSettingsTitleSubtitleSpacing),
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = RippoSettingsTitleFontSize,
+                lineHeight = RippoSettingsTitleLineHeight,
                 color = titleColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!subtitle.isNullOrBlank()) {
+            if (hasSubtitle) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = subtitle!!,
+                    fontSize = RippoSettingsSubtitleFontSize,
+                    lineHeight = RippoSettingsSubtitleLineHeight,
                     color = tokens.textSecondary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -105,27 +162,31 @@ fun RippoNavRow(
         if (!value.isNullOrBlank()) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelMedium,
+                fontSize = RippoSettingsSubtitleFontSize,
+                lineHeight = RippoSettingsSubtitleLineHeight,
                 color = tokens.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(tokens.surfaceHigh)
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
-        Icon(
-            imageVector = RippoIcons.ChevronRight,
-            contentDescription = null,
-            tint = tokens.textTertiary,
-            modifier = Modifier.size(18.dp),
-        )
+        if (showChevron) {
+            Icon(
+                imageVector = RippoIcons.ChevronRight,
+                contentDescription = null,
+                tint = tokens.textTertiary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
 /**
- * 52dp 单行开关行：标题（可选副标题）+ 右侧 M3 开关。
+ * 设置开关行（统一标准）：单行最少 56dp、带副标题最少 60dp；
+ * 标题 15sp（可选副标题 13sp）+ 右侧 V4 主题化开关（[rippoSettingsSwitchColors]）。
  * 整行可点切换（点击行任意区域翻转 [checked]，开关本身点击仍由开关消费不重复翻转）；
  * [switchTestTag] 非空时打到开关上，便于测试定位。
  */
@@ -142,33 +203,42 @@ fun RippoToggleRow(
     switchTestTag: String? = null,
 ) {
     val tokens = LocalRippoThemeTokens.current
-    val rowHeight = LocalRippoDensity.current.settingsRowHeight
+    val hasSubtitle = !subtitle.isNullOrBlank()
+    val rowHeight = if (hasSubtitle) RippoSettingsRowSubtitleMinHeight else RippoSettingsRowMinHeight
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = rowHeight)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(
+                horizontal = RippoSettingsRowHorizontalPadding,
+                vertical = RippoSettingsRowVerticalPadding,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) {
             RippoSettingsRowIcon(icon = icon, contentDescription = iconContentDescription)
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(RippoSettingsTitleSubtitleSpacing),
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = RippoSettingsTitleFontSize,
+                lineHeight = RippoSettingsTitleLineHeight,
                 color = if (enabled) tokens.textPrimary else tokens.textTertiary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!subtitle.isNullOrBlank()) {
+            if (hasSubtitle) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = subtitle!!,
+                    fontSize = RippoSettingsSubtitleFontSize,
+                    lineHeight = RippoSettingsSubtitleLineHeight,
                     color = tokens.textSecondary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -177,6 +247,7 @@ fun RippoToggleRow(
             checked = checked,
             onCheckedChange = if (enabled) onCheckedChange else null,
             enabled = enabled,
+            colors = rippoSettingsSwitchColors(tokens),
             modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
         )
     }
@@ -197,7 +268,7 @@ private fun RippoSegmentOptionCapsule(
             .clip(RoundedCornerShape(50))
             .background(
                 if (selected) tokens.accentSoft
-                else MaterialTheme.colorScheme.surfaceContainerHigh
+                else tokens.surfaceHigh
             )
             .then(
                 if (selected) Modifier.border(1.dp, tokens.accent, RoundedCornerShape(50))
@@ -244,7 +315,7 @@ fun RippoSegmentedRow(
     enabled: Boolean = true,
 ) {
     val tokens = LocalRippoThemeTokens.current
-    val rowHeight = LocalRippoDensity.current.settingsRowHeight
+    val rowHeight = RippoSettingsRowMinHeight
     val useStackedLayout = options.size > 2 ||
         (title.length + options.sumOf { it.length }) > 12
     if (useStackedLayout) {
@@ -252,14 +323,18 @@ fun RippoSegmentedRow(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = rowHeight)
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(
+                    horizontal = RippoSettingsRowHorizontalPadding,
+                    vertical = RippoSettingsRowVerticalPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = RippoSettingsTitleFontSize,
+                lineHeight = RippoSettingsTitleLineHeight,
                 color = if (enabled) tokens.textPrimary else tokens.textTertiary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             FlowRow(
@@ -282,15 +357,19 @@ fun RippoSegmentedRow(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = rowHeight)
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(
+                    horizontal = RippoSettingsRowHorizontalPadding,
+                    vertical = RippoSettingsRowVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = RippoSettingsTitleFontSize,
+                lineHeight = RippoSettingsTitleLineHeight,
                 color = if (enabled) tokens.textPrimary else tokens.textTertiary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(
@@ -326,12 +405,15 @@ fun RippoSliderRow(
     steps: Int = 0,
 ) {
     val tokens = LocalRippoThemeTokens.current
-    val rowHeight = LocalRippoDensity.current.settingsRowHeight
+    val rowHeight = RippoSettingsRowMinHeight
     Column(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = rowHeight)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(
+                horizontal = RippoSettingsRowHorizontalPadding,
+                vertical = RippoSettingsRowVerticalPadding,
+            ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -340,16 +422,18 @@ fun RippoSliderRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = RippoSettingsTitleFontSize,
+                lineHeight = RippoSettingsTitleLineHeight,
                 color = if (enabled) tokens.textPrimary else tokens.textTertiary,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (valueText != null) {
                 Text(
                     text = valueText,
-                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = RippoSettingsSubtitleFontSize,
+                    lineHeight = RippoSettingsSubtitleLineHeight,
                     color = tokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
