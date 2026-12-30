@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,10 +141,12 @@ fun UserProfileRoute(
     imageLoadQuality: String = "AUTO",
     previewHotComments: Boolean = false,
     ipLocationPosition: IpLocationPosition = IpLocationPosition.HEADER_SUBLINE,
+    externalViewModel: UserProfileViewModel? = null,
+    externalListState: LazyListState? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val viewModel = remember(uid, screenName, actionApi, scope) {
-        UserProfileViewModel(
+    val viewModel = remember(externalViewModel, uid, screenName, actionApi, scope) {
+        externalViewModel ?: UserProfileViewModel(
             dataSource = actionApi?.let(::WeiboUserProfileDataSource),
             uid = uid,
             screenName = screenName,
@@ -190,6 +194,7 @@ fun UserProfileRoute(
         imageLoadQuality = imageLoadQuality,
         previewHotComments = previewHotComments,
         ipLocationPosition = ipLocationPosition,
+        externalListState = externalListState,
     )
 }
 
@@ -223,6 +228,7 @@ fun UserProfileScreen(
     imageLoadQuality: String = "AUTO",
     previewHotComments: Boolean = false,
     ipLocationPosition: IpLocationPosition = IpLocationPosition.HEADER_SUBLINE,
+    externalListState: LazyListState? = null,
 ) {
     val tokens = LocalRippoThemeTokens.current
     val context = LocalContext.current
@@ -350,6 +356,7 @@ fun UserProfileScreen(
                         imageLoadQuality = imageLoadQuality,
                         previewHotComments = previewHotComments,
                         ipLocationPosition = ipLocationPosition,
+                        externalListState = externalListState,
                     )
                 }
             }
@@ -381,9 +388,13 @@ private fun UserProfileContent(
     imageLoadQuality: String = "AUTO",
     previewHotComments: Boolean = false,
     ipLocationPosition: IpLocationPosition = IpLocationPosition.HEADER_SUBLINE,
+    externalListState: LazyListState? = null,
 ) {
     val tokens = LocalRippoThemeTokens.current
+    val defaultListState = rememberLazyListState()
+    val listState = externalListState ?: defaultListState
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .testTag("user_profile_list"),

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -110,10 +112,12 @@ fun SuperTopicFeedRoute(
     imageLoadQuality: String = "AUTO",
     previewHotComments: Boolean = false,
     ipLocationPosition: IpLocationPosition = IpLocationPosition.HEADER_SUBLINE,
+    externalViewModel: SuperTopicFeedViewModel? = null,
+    externalListState: LazyListState? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val viewModel = remember(containerId, topicName, actionApi, scope) {
-        SuperTopicFeedViewModel(
+    val viewModel = remember(externalViewModel, containerId, topicName, actionApi, scope) {
+        externalViewModel ?: SuperTopicFeedViewModel(
             dataSource = actionApi?.let(::WeiboSuperTopicFeedDataSource),
             containerId = containerId,
             topicName = topicName,
@@ -151,6 +155,7 @@ fun SuperTopicFeedRoute(
         imageLoadQuality = imageLoadQuality,
         previewHotComments = previewHotComments,
         ipLocationPosition = ipLocationPosition,
+        externalListState = externalListState,
     )
 }
 
@@ -183,6 +188,7 @@ fun SuperTopicFeedScreen(
     imageLoadQuality: String = "AUTO",
     previewHotComments: Boolean = false,
     ipLocationPosition: IpLocationPosition = IpLocationPosition.HEADER_SUBLINE,
+    externalListState: LazyListState? = null,
 ) {
     val tokens = LocalRippoThemeTokens.current
     Scaffold(
@@ -266,6 +272,7 @@ fun SuperTopicFeedScreen(
                         imageLoadQuality = imageLoadQuality,
                         previewHotComments = previewHotComments,
                         ipLocationPosition = ipLocationPosition,
+                        externalListState = externalListState,
                     )
                 }
             }
@@ -315,9 +322,13 @@ private fun SuperTopicFeedContent(
     imageLoadQuality: String = "AUTO",
     previewHotComments: Boolean = false,
     ipLocationPosition: IpLocationPosition = IpLocationPosition.HEADER_SUBLINE,
+    externalListState: LazyListState? = null,
 ) {
     val tokens = LocalRippoThemeTokens.current
+    val defaultListState = rememberLazyListState()
+    val listState = externalListState ?: defaultListState
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .testTag("super_topic_list"),

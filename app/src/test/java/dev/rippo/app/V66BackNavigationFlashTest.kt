@@ -1,5 +1,6 @@
 package dev.rippo.app
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,11 +17,22 @@ import dev.rippo.app.core.model.UiFeedGroup
 import dev.rippo.app.core.model.UiPost
 import dev.rippo.app.core.model.UiUser
 import dev.rippo.app.core.theme.RippoTheme
+import dev.rippo.app.data.api.WeiboUserProfile
 import dev.rippo.app.data.local.prefs.RippoPreferences
 import dev.rippo.app.domain.model.BottomTab
+import dev.rippo.app.domain.model.RippoPost
 import dev.rippo.app.domain.model.RippoPreferencesState
+import dev.rippo.app.domain.model.RippoUser
 import dev.rippo.app.ui.navigation.RippoMainShell
+import dev.rippo.app.ui.profile.UserProfileRoute
+import dev.rippo.app.ui.viewmodel.UserProfileDataSource
+import dev.rippo.app.ui.viewmodel.UserProfileViewModel
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -280,6 +292,150 @@ class V66BackNavigationFlashTest {
         )
     }
 
+    @Test
+    fun userProfileRoute_withHoistedViewModelAndListState_neverFlashesLoadingOrRefetchesOnReturn() {
+        val fakeSource = CountingUserProfileDataSource()
+        val hostScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val viewModel = UserProfileViewModel(
+            dataSource = fakeSource,
+            uid = "u_blogger",
+            screenName = "测试博主",
+            coroutineScope = hostScope,
+        )
+        val listState = LazyListState()
+        var showUserProfile by mutableStateOf(true)
+        var showPredictiveUnderlay by mutableStateOf(false)
+
+        composeRule.setContent {
+            RippoTheme {
+                if (showPredictiveUnderlay) {
+                    UserProfileRoute(
+                        uid = "u_blogger",
+                        screenName = "测试博主",
+                        actionApi = null,
+                        onBack = {},
+                        onOpenPost = {},
+                        externalViewModel = viewModel,
+                        externalListState = listState,
+                    )
+                }
+                if (showUserProfile) {
+                    UserProfileRoute(
+                        uid = "u_blogger",
+                        screenName = "测试博主",
+                        actionApi = null,
+                        onBack = {},
+                        onOpenPost = {},
+                        externalViewModel = viewModel,
+                        externalListState = listState,
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag("user_profile_name")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(1, fakeSource.profileCalls)
+        assertEquals(1, fakeSource.postsCalls)
+
+        // Scroll down inside the blogger's profile before opening a post.
+        composeRule.runOnIdle { runBlocking { listState.scrollToItem(4, 24) } }
+        composeRule.waitForIdle()
+        val savedIndex = listState.firstVisibleItemIndex
+        val savedOffset = listState.firstVisibleItemScrollOffset
+        assertTrue("Profile list should be scrolled down", savedIndex > 0)
+
+        // Simulate PostDetail pushed on top (UserProfile leaves composition).
+        showUserProfile = false
+        composeRule.waitForIdle()
+
+        // Simulate predictive back underlay appearing during swipe.
+        showPredictiveUnderlay = true
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("user_profile_loading").assertCountEqualsZero()
+        composeRule.onNodeWithTag("user_profile_list").assertIsDisplayed()
+        assertEquals(1, fakeSource.profileCalls)
+        assertEquals(1, fakeSource.postsCalls)
+
+        // Simulate predictive commit clearing underlay and mounting UserProfile again.
+        showPredictiveUnderlay = false
+        showUserProfile = true
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("user_profile_loading").assertCountEqualsZero()
+        composeRule.onNodeWithTag("user_profile_list").assertIsDisplayed()
+        assertEquals(1, fakeSource.profileCalls)
+        assertEquals(1, fakeSource.postsCalls)
+        assertEquals(savedIndex, listState.firstVisibleItemIndex)
+        assertEquals(savedOffset, listState.firstVisibleItemScrollOffset)
+    }
+
+    @Test
+    fun userProfileToPostDetail_backNeverFlashesHomeOrLoadingSpinner() {
+        composeRule.setContent {
+            RippoTheme {
+                RippoMainShell(
+                    repository = BackFlashSampleRepository(),
+                    visibleTabs = fullUiTabs,
+                    preferences = RippoPreferences(
+                        state = RippoPreferencesState(
+                            visibleTabs = fullDomainTabs,
+                            startupTab = BottomTab.HOME,
+                            predictiveBackEnabled = true,
+                        )
+                    ),
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag("post_card_p1")).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Open PostDetail -> UserProfile.
+        composeRule.onNodeWithTag("post_card_p1").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag("detail_back_button")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("detail_author_name", useUnmergedTree = true).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag("user_profile_top_bar")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Step frame-by-frame popping UserProfile back to PostDetail (verifies no HOME or loading flash).
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("user_profile_back").performClick()
+            repeat(24) {
+                composeRule.mainClock.advanceTimeBy(16L)
+                composeRule.onAllNodesWithTag("user_profile_loading").assertCountEqualsZero()
+                composeRule.onAllNodesWithTag("post_card_p1").assertCountEqualsZero()
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("detail_back_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun rippoNavGraph_hoistsUserProfileFollowListAndSuperTopicStatesByEntryId() {
+        val nav = mainSource("dev/rippo/app/ui/navigation/RippoNavGraph.kt")
+        val compact = nav.replace(Regex("\\s+"), " ")
+
+        assertTrue(compact.contains("val userProfileRouteStates = remember { mutableMapOf<Int, UserProfileRouteState>() }"))
+        assertTrue(compact.contains("val followListRouteStates = remember { mutableMapOf<Int, FollowListRouteState>() }"))
+        assertTrue(compact.contains("val superTopicRouteStates = remember { mutableMapOf<Int, SuperTopicRouteState>() }"))
+        assertTrue(compact.contains("userProfileRouteStates.remove(poppedEntryId)"))
+        assertTrue(compact.contains("followListRouteStates.remove(poppedEntryId)"))
+        assertTrue(compact.contains("superTopicRouteStates.remove(poppedEntryId)"))
+        assertTrue(compact.contains("externalViewModel = userProfileRouteState.viewModel,"))
+        assertTrue(compact.contains("externalListState = userProfileRouteState.listState,"))
+        assertTrue(compact.contains("externalViewModel = followListRouteState.viewModel,"))
+        assertTrue(compact.contains("externalListState = followListRouteState.listState,"))
+        assertTrue(compact.contains("externalViewModel = superTopicRouteState.viewModel,"))
+        assertTrue(compact.contains("externalListState = superTopicRouteState.listState,"))
+    }
+
     private fun assertDrawerClosed() {
         val nodes = composeRule.onAllNodesWithTag("main_drawer_content").fetchSemanticsNodes()
         for (node in nodes) {
@@ -324,4 +480,38 @@ private class BackFlashSampleRepository : FeedRepository {
     )
 
     override suspend fun getTimeline(groupId: String, cursor: String?): List<UiPost> = posts
+}
+
+private class CountingUserProfileDataSource : UserProfileDataSource {
+    var profileCalls = 0
+    var postsCalls = 0
+
+    override suspend fun fetchUserProfile(uid: String): WeiboUserProfile {
+        profileCalls += 1
+        return WeiboUserProfile(
+            user = RippoUser(id = uid, screenName = "测试博主", verified = true),
+            description = "测试简介",
+            followersCount = 100,
+            followingCount = 50,
+            postsCount = 10,
+            location = "北京",
+        )
+    }
+
+    override suspend fun fetchUserPosts(uid: String, sinceId: String?): List<RippoPost> {
+        postsCalls += 1
+        return (1..10).map { idx ->
+            RippoPost(
+                id = "bp$idx",
+                author = RippoUser(id = uid, screenName = "测试博主"),
+                text = "博主微博内容 $idx",
+                createdAt = "${idx}分钟前",
+                source = "Android",
+            )
+        }
+    }
+
+    override suspend fun searchUsers(query: String): List<RippoUser> = emptyList()
+
+    override suspend fun resolveUserUidByScreenName(screenName: String): String? = null
 }
