@@ -231,7 +231,7 @@ class CookieHeaderInterceptor(
 
         fun newOkHttpClient(cookieProvider: CookieProvider, allowLocalhostHttp: Boolean = false): OkHttpClient =
             followRedirectsDisabled(
-                OkHttpClient.Builder()
+                RippoHttpClients.authBaseClient().newBuilder()
                     .addInterceptor(CookieHeaderInterceptor(cookieProvider, allowLocalhostHttp = allowLocalhostHttp))
             ).build()
 

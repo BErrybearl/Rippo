@@ -15,7 +15,6 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -322,11 +321,10 @@ class WeiboLoginVerifier(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-        fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        /** 从共享认证基底派生（复用 Dispatcher/连接池），保留手动跟随跳转与 15/20/30s 超时。 */
+        fun defaultHttpClient(): OkHttpClient = RippoHttpClients.authBaseClient().newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
             .build()
     }
 }

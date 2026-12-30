@@ -1,10 +1,10 @@
 package dev.rippo.app.media
 
-import okhttp3.CookieJar
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import dev.rippo.app.data.api.RippoHttpClients
 import java.io.IOException
 
 /**
@@ -171,9 +171,6 @@ class WeiboMediaHeaderInterceptor : Interceptor {
  * 切勿与 RippoContainer 的会话客户端共用。
  */
 fun createWeiboMediaOkHttpClient(): OkHttpClient =
-    OkHttpClient.Builder()
-        .cookieJar(CookieJar.NO_COOKIES)
-        .followRedirects(false)
-        .followSslRedirects(false)
+    RippoHttpClients.mediaBaseClient().newBuilder()
         .addInterceptor(WeiboMediaHeaderInterceptor())
         .build()

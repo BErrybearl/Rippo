@@ -478,8 +478,12 @@ class AlcSilentRenewal(
         private val DESKTOP_USER_AGENT: String = CookieHeaderInterceptor.DEFAULT_DESKTOP_USER_AGENT
         private val FORM_MEDIA_TYPE = "application/x-www-form-urlencoded".toMediaType()
 
-        /** 专用于 ALC 恢复链路的无 Cookie 拦截器客户端：手动跟随跳转，超时收紧。 */
-        fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        /**
+         * 专用于 ALC 恢复链路的无 Cookie 拦截器客户端：从共享认证基底派生以复用
+         * Dispatcher/连接池，保留手动跟随跳转；请求链路沿用收紧的 [REQUEST_TIMEOUT_MS]
+         * 10s 超时（基底默认为 connect=15s/read=20s/call=30s）。
+         */
+        fun defaultHttpClient(): OkHttpClient = RippoHttpClients.authBaseClient().newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
             .connectTimeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
