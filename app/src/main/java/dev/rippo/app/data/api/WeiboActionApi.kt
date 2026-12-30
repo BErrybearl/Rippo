@@ -73,12 +73,19 @@ data class CommentsPage(
     val hasMore: Boolean = false
 )
 
-/** One page of favorites plus optional server total count and pagination flag. */
+/**
+ * One page of favorites plus optional server total count and pagination flag.
+ *
+ * [rawSize] 是过滤/解析失败前的服务端原始条目数（默认等于 [posts] 条数，兼容既有构造调用）；
+ * [totalPage] 是服务端返回的总页数（`total_page`/`totalPage`），未知为 null。
+ */
 data class FavoritesPage(
     val posts: List<RippoPost>,
     val page: Int,
     val totalCount: Int? = null,
-    val hasMore: Boolean = false
+    val hasMore: Boolean = false,
+    val rawSize: Int = posts.size,
+    val totalPage: Int? = null
 )
 
 /** Public profile + statistics fetched from the mobile profile container. */
@@ -174,7 +181,7 @@ data class PostEditVersion(
  * without it. When no mobile token can be obtained the call fails closed with
  * [OnlineFailureKind.NEED_LOGIN] before any network request is sent. All failures are surfaced as
  * [WeiboApiException] carrying one of the seven [OnlineFailureKind] buckets and
- * the fixed local [OnlineFailureKind.userMessage] (server text is never copied
+ * the fixed local [OnlineFailureKind.generalUserMessage] (server text is never copied
  * into exception messages).
  */
 class WeiboActionApi(
@@ -397,6 +404,8 @@ class WeiboActionApi(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            // 限频 / 风控 / 登录失效是终态失败：立即早停上抛，不再回落移动端把请求量翻倍放大风控。
+            if (error.isTerminalCommentLikeFailure()) throw error
             error
         }
 
@@ -417,6 +426,18 @@ class WeiboActionApi(
             throw desktopError ?: mobileError
         }
     }
+
+    /**
+     * 评论点赞回落守卫：只有协议/端点级失败才允许再试第二个通道。
+     * 429 限频、风控/验证码页、`ok=-100` 登录失效必须原样上抛。
+     */
+    private fun Throwable.isTerminalCommentLikeFailure(): Boolean =
+        when (OnlineFailureKind.fromThrowable(this)) {
+            OnlineFailureKind.RATE_LIMITED,
+            OnlineFailureKind.RISK_OR_CAPTCHA,
+            OnlineFailureKind.NEED_LOGIN -> true
+            else -> false
+        }
 
     /**
      * Fetches a single post by numeric `id`/`mid` or alphanumeric `mblogid`.
@@ -848,7 +869,7 @@ class WeiboActionApi(
             val kind = OnlineFailureKind.fromHttp(200, OnlineResponseShape.JSON_OBJECT, null)
             throw WeiboApiException(
                 httpStatus = 200,
-                message = kind.userMessage,
+                message = kind.generalUserMessage,
                 failureKind = kind,
                 responseShape = OnlineResponseShape.JSON_OBJECT
             )
@@ -873,10 +894,11 @@ class WeiboActionApi(
             .addQueryParameter("page", page.toString())
             .build()
         val root = parseRoot(executeGet(url.toString()))
+        val data = root["data"]
         return if (endpoint == "msglist") {
-            msglistConversationObjects(root["data"]).map { mapConversationAsNotification(it) }
+            msglistConversationObjects(data).map { mapConversationAsNotification(it) }
         } else {
-            notificationObjects(root["data"]).map { mapNotification(it) }
+            parseNotificationList(data).map { mapNotification(it) }
         }
     }
 
@@ -1204,7 +1226,7 @@ class WeiboActionApi(
                     firstFailure = WeiboApiException(
                         httpStatus = 200,
                         weiboOk = ok,
-                        message = OnlineFailureKind.fromHttp(200, OnlineResponseShape.JSON_OBJECT, ok).userMessage,
+                        message = OnlineFailureKind.fromHttp(200, OnlineResponseShape.JSON_OBJECT, ok).generalUserMessage,
                         failureKind = OnlineFailureKind.fromHttp(200, OnlineResponseShape.JSON_OBJECT, ok),
                         responseShape = OnlineResponseShape.JSON_OBJECT,
                     )
@@ -1247,7 +1269,7 @@ class WeiboActionApi(
                         firstFailure = WeiboApiException(
                             httpStatus = 200,
                             weiboOk = ok,
-                            message = OnlineFailureKind.fromHttp(200, OnlineResponseShape.JSON_OBJECT, ok).userMessage,
+                            message = OnlineFailureKind.fromHttp(200, OnlineResponseShape.JSON_OBJECT, ok).generalUserMessage,
                             failureKind = OnlineFailureKind.fromHttp(200, OnlineResponseShape.JSON_OBJECT, ok),
                             responseShape = OnlineResponseShape.JSON_OBJECT,
                         )
@@ -2056,15 +2078,21 @@ class WeiboActionApi(
             if (desktopTotal != null && desktopTotal > 0 && (page - 1) * count < desktopTotal) {
                 val noTotalRetry = tryFetchDesktopFavoritesWithoutTotal(page = page, count = count)
                 if (noTotalRetry != null && noTotalRetry.posts.isNotEmpty()) {
-                    return mergeFavoritesFallbackTotal(noTotalRetry, desktopTotal, page, count)
+                    return mergeFavoritesFallbackTotal(
+                        noTotalRetry, desktopTotal, page, count, desktopPage.totalPage
+                    )
                 }
                 val containerFallback = tryFetchMobileFavoritesContainerPage(page = page, count = count)
                 if (containerFallback != null && containerFallback.posts.isNotEmpty()) {
-                    return mergeFavoritesFallbackTotal(containerFallback, desktopTotal, page, count)
+                    return mergeFavoritesFallbackTotal(
+                        containerFallback, desktopTotal, page, count, desktopPage.totalPage
+                    )
                 }
                 val legacyFallback = tryFetchMobileFavoritesPage(page = page, count = count)
                 if (legacyFallback != null && legacyFallback.posts.isNotEmpty()) {
-                    return mergeFavoritesFallbackTotal(legacyFallback, desktopTotal, page, count)
+                    return mergeFavoritesFallbackTotal(
+                        legacyFallback, desktopTotal, page, count, desktopPage.totalPage
+                    )
                 }
                 return desktopPage
             }
@@ -2129,15 +2157,34 @@ class WeiboActionApi(
         }
     }
 
+    /**
+     * 合并回退页与桌面总数，修正收藏翻页过早终止：
+     * - `hasMore` 优先认服务端总页数 [FavoritesPage.totalPage]（回退页优先，其次桌面页的 `total_page`）；
+     * - 无 `total_page` 时用过滤前原始条目数 [FavoritesPage.rawSize] 而非过滤后的 `posts.size` 判定；
+     * - [desktopTotalPage] 默认 null，保留四参旧签名调用兼容。
+     */
     private fun mergeFavoritesFallbackTotal(
         fallback: FavoritesPage,
         desktopTotal: Int,
         page: Int,
-        count: Int
+        count: Int,
+        desktopTotalPage: Int? = null
     ): FavoritesPage {
         val resolvedTotal = fallback.totalCount?.takeIf { it > 0 } ?: desktopTotal
-        val hasMore = (page - 1) * count + fallback.posts.size < resolvedTotal
-        return fallback.copy(totalCount = resolvedTotal, hasMore = hasMore)
+        val resolvedTotalPage = fallback.totalPage?.takeIf { it > 0 }
+            ?: desktopTotalPage?.takeIf { it > 0 }
+        val rawSize = fallback.rawSize.coerceAtLeast(fallback.posts.size)
+        val hasMore = when {
+            resolvedTotalPage != null -> page < resolvedTotalPage
+            resolvedTotal > 0 -> (page - 1) * count + rawSize < resolvedTotal
+            else -> fallback.hasMore
+        }
+        return fallback.copy(
+            totalCount = resolvedTotal,
+            hasMore = hasMore,
+            rawSize = rawSize,
+            totalPage = resolvedTotalPage
+        )
     }
 
     private suspend fun tryFetchMobileFavoritesPage(page: Int, count: Int): FavoritesPage? {
@@ -2181,6 +2228,7 @@ class WeiboActionApi(
             else -> null
         } ?: extractFavoritesArray(root)
         val rawTotal = extractOptionalTotal(dataObj) ?: extractOptionalTotal(root)
+        val totalPage = extractOptionalTotalPage(dataObj) ?: extractOptionalTotalPage(root)
         val totalCount = when {
             rawTotal == null -> null
             rawTotal > 0 -> rawTotal
@@ -2218,11 +2266,14 @@ class WeiboActionApi(
                 posts = emptyList(),
                 page = page,
                 totalCount = totalCount,
-                hasMore = false
+                hasMore = false,
+                rawSize = rawSizeOf(raw, posts),
+                totalPage = totalPage
             )
         }
-        val rawSize = if (raw != null && raw.isNotEmpty()) raw.size else posts.size
+        val rawSize = rawSizeOf(raw, posts)
         val hasMore = when {
+            totalPage != null && totalPage > 0 -> page < totalPage
             totalCount != null && totalCount > 0 -> {
                 val loadedUpperBound = (page - 1) * count + rawSize
                 loadedUpperBound < totalCount
@@ -2233,9 +2284,15 @@ class WeiboActionApi(
             posts = posts,
             page = page,
             totalCount = totalCount,
-            hasMore = hasMore
+            hasMore = hasMore,
+            rawSize = rawSize,
+            totalPage = totalPage
         )
     }
+
+    /** 过滤/解析失败前的原始条目数：优先原始数组长度，卡片兜底路径退化为已解析条数。 */
+    private fun rawSizeOf(raw: JsonArray?, posts: List<RippoPost>): Int =
+        if (raw != null && raw.isNotEmpty()) raw.size else posts.size
 
     private fun extractOptionalTotal(obj: JsonObject?): Int? {
         if (obj == null) return null
@@ -2243,6 +2300,16 @@ class WeiboActionApi(
         for (key in keys) {
             val value = obj[key] ?: continue
             primitiveInt(value)?.let { if (it >= 0) return it }
+        }
+        return null
+    }
+
+    /** 服务端总页数（`total_page` / `totalPage`）；缺省或非正数返回 null。 */
+    private fun extractOptionalTotalPage(obj: JsonObject?): Int? {
+        if (obj == null) return null
+        for (key in arrayOf("total_page", "totalPage")) {
+            val value = obj[key] ?: continue
+            primitiveInt(value)?.let { if (it > 0) return it }
         }
         return null
     }
@@ -2532,6 +2599,15 @@ class WeiboActionApi(
         return out
     }
 
+    /**
+     * 解析通知列表。`data` 在无内容时可能直接是布尔 `false`（OpenWeibo v0.12.2 实测的
+     * 空响应形态），以及数字/字符串等标量：一律安全返回空列表，不按 PARSE_ERROR 抛错。
+     */
+    private fun parseNotificationList(data: JsonElement?): List<JsonObject> {
+        if (data == null || data is JsonPrimitive) return emptyList()
+        return notificationObjects(data)
+    }
+
     private fun extractAvatarUrl(item: JsonObject?): String =
         WeiboDtoParser.pickAvatarUrl(item)
 
@@ -2726,6 +2802,8 @@ class WeiboActionApi(
      * Older nested shapes (`data.list` / `data.data`) remain accepted as a fallback.
      */
     private fun msglistConversationObjects(data: JsonElement?): List<JsonObject> {
+        // 空会话列表可能返回 `data: false` 等标量，直接按空列表处理。
+        if (data !is JsonArray && data !is JsonObject) return emptyList()
         if (data is JsonArray) {
             val direct = data.filterIsInstance<JsonObject>()
             if (direct.isNotEmpty() || data.isEmpty()) return direct
@@ -3152,7 +3230,7 @@ class WeiboActionApi(
     private fun parseFailure(cause: Throwable? = null): WeiboApiException =
         WeiboApiException(
             httpStatus = 200,
-            message = OnlineFailureKind.PARSE_ERROR.userMessage,
+            message = OnlineFailureKind.PARSE_ERROR.generalUserMessage,
             failureKind = OnlineFailureKind.PARSE_ERROR,
             cause = cause,
             responseShape = OnlineResponseShape.JSON_OBJECT
@@ -3177,7 +3255,7 @@ class WeiboActionApi(
             throw WeiboApiException(
                 httpStatus = 200,
                 weiboOk = ok,
-                message = kind.userMessage,
+                message = kind.generalUserMessage,
                 failureKind = kind,
                 responseShape = OnlineResponseShape.JSON_OBJECT
             )
@@ -3198,7 +3276,7 @@ class WeiboActionApi(
             throw WeiboApiException(
                 httpStatus = 200,
                 weiboOk = errorCode,
-                message = kind.userMessage,
+                message = kind.generalUserMessage,
                 failureKind = kind,
                 responseShape = OnlineResponseShape.JSON_OBJECT
             )
@@ -3209,7 +3287,7 @@ class WeiboActionApi(
             throw WeiboApiException(
                 httpStatus = 200,
                 weiboOk = ok,
-                message = kind.userMessage,
+                message = kind.generalUserMessage,
                 failureKind = kind,
                 responseShape = OnlineResponseShape.JSON_OBJECT
             )
@@ -3220,7 +3298,7 @@ class WeiboActionApi(
                 val kind = OnlineFailureKind.SERVER
                 throw WeiboApiException(
                     httpStatus = 200,
-                    message = kind.userMessage,
+                    message = kind.generalUserMessage,
                     failureKind = kind,
                     responseShape = OnlineResponseShape.JSON_OBJECT
                 )
@@ -3267,7 +3345,7 @@ class WeiboActionApi(
 
     private fun missingXsrfException(): WeiboApiException = WeiboApiException(
         httpStatus = -1,
-        message = OnlineFailureKind.NEED_LOGIN.userMessage,
+        message = OnlineFailureKind.NEED_LOGIN.authUserMessage,
         failureKind = OnlineFailureKind.NEED_LOGIN,
         responseShape = OnlineResponseShape.NO_RESPONSE
     )
@@ -3318,7 +3396,7 @@ class WeiboActionApi(
                 cont.resumeWithException(
                     WeiboApiException(
                         httpStatus = -1,
-                        message = kind.userMessage,
+                        message = kind.generalUserMessage,
                         cause = e,
                         failureKind = kind,
                         responseShape = OnlineResponseShape.NO_RESPONSE
@@ -3336,7 +3414,7 @@ class WeiboActionApi(
                             cont.resumeWithException(
                                 WeiboApiException(
                                     httpStatus = -1,
-                                    message = kind.userMessage,
+                                    message = kind.generalUserMessage,
                                     cause = e,
                                     failureKind = kind,
                                     responseShape = OnlineResponseShape.NO_RESPONSE
@@ -3366,9 +3444,9 @@ class WeiboActionApi(
                         // existing message-based UI/tests (e.g. ExtraViewModelsTest) keep
                         // working; the body is never copied into the message.
                         val message = if (!resp.isSuccessful) {
-                            "HTTP ${resp.code}：${kind.userMessage}"
+                            "HTTP ${resp.code}：${kind.generalUserMessage}"
                         } else {
-                            kind.userMessage
+                            kind.generalUserMessage
                         }
                         if (cont.isActive) {
                             cont.resumeWithException(

@@ -21,21 +21,62 @@ enum class OnlineResponseShape {
 }
 
 /**
- * The 7-way online failure taxonomy. [userMessage] values are fixed local
- * constants and never contain server text, URLs, headers or cookie material.
+ * The 7-way online failure taxonomy. Every message is a fixed local constant
+ * and never contains server text, URLs, headers or cookie material.
+ *
+ * 文案按调用场景拆成两套：
+ * - [authUserMessage]：登录 / 心跳 / 会话校验路径使用，保留“验证登录状态”的认证语义；
+ * - [generalUserMessage]：时间线、详情、互动等普通请求使用，断网不再误报“验证登录状态失败”。
+ * [userMessage] 保留为 [generalUserMessage] 的兼容别名，既有普通请求调用方行为不变。
  */
 enum class OnlineFailureKind(
-    val userMessage: String,
+    val authUserMessage: String,
+    val generalUserMessage: String,
     /** Login-flow alias used by the §2.4 mapping table. */
     val authKindName: String
 ) {
-    OFFLINE("验证登录状态失败，请检查网络后重试。", "NETWORK"),
-    NEED_LOGIN("登录状态验证未通过，请重新登录。", "VERIFICATION_REJECTED"),
-    RISK_OR_CAPTCHA("微博要求进行安全验证，请稍后重试或前往官方页面完成验证。", "RISK_OR_CAPTCHA"),
-    RATE_LIMITED("访问过于频繁，请稍等片刻再试。", "RATE_LIMITED"),
-    PARSE_ERROR("微博返回的数据格式异常，请稍后重试。", "RESPONSE_INVALID"),
-    SERVER("微博服务暂时不可用或返回异常页面，请稍后重试。", "SERVICE_ERROR"),
-    UNKNOWN("登录状态验证未完成，请重试。", "UNAVAILABLE");
+    OFFLINE(
+        authUserMessage = "验证登录状态失败，请检查网络后重试。",
+        generalUserMessage = "网络连接失败，请检查网络后重试。",
+        authKindName = "NETWORK"
+    ),
+    NEED_LOGIN(
+        authUserMessage = "登录状态验证未通过，请重新登录。",
+        generalUserMessage = "登录状态验证未通过，请重新登录。",
+        authKindName = "VERIFICATION_REJECTED"
+    ),
+    RISK_OR_CAPTCHA(
+        authUserMessage = "微博要求进行安全验证，请稍后重试或前往官方页面完成验证。",
+        generalUserMessage = "微博要求进行安全验证，请稍后重试或前往官方页面完成验证。",
+        authKindName = "RISK_OR_CAPTCHA"
+    ),
+    RATE_LIMITED(
+        authUserMessage = "访问过于频繁，请稍等片刻再试。",
+        generalUserMessage = "访问过于频繁，请稍等片刻再试。",
+        authKindName = "RATE_LIMITED"
+    ),
+    PARSE_ERROR(
+        authUserMessage = "微博返回的数据格式异常，请稍后重试。",
+        generalUserMessage = "微博返回的数据格式异常，请稍后重试。",
+        authKindName = "RESPONSE_INVALID"
+    ),
+    SERVER(
+        authUserMessage = "微博服务暂时不可用或返回异常页面，请稍后重试。",
+        generalUserMessage = "微博服务暂时不可用或返回异常页面，请稍后重试。",
+        authKindName = "SERVICE_ERROR"
+    ),
+    UNKNOWN(
+        authUserMessage = "登录状态验证未完成，请重试。",
+        generalUserMessage = "请求未能完成，请稍后重试。",
+        authKindName = "UNAVAILABLE"
+    );
+
+    /** 兼容既有调用方：普通请求（时间线/互动/详情）默认使用通用文案。 */
+    val userMessage: String get() = generalUserMessage
+
+    /** 按调用场景取固定文案：true=登录/心跳/会话校验，false=普通请求。 */
+    fun messageFor(authPath: Boolean): String =
+        if (authPath) authUserMessage else generalUserMessage
 
     companion object {
         /**
@@ -107,13 +148,13 @@ enum class OnlineFailureKind(
     }
 }
 
-/** Typed online failure. The message is always the fixed [OnlineFailureKind.userMessage]. */
+/** Typed online failure. The message is always a fixed local [OnlineFailureKind] message. */
 class OnlineException(
     val kind: OnlineFailureKind,
     val httpStatus: Int? = null,
     val responseShape: OnlineResponseShape = OnlineResponseShape.UNKNOWN,
     cause: Throwable? = null
-) : IOException(kind.userMessage, cause)
+) : IOException(kind.generalUserMessage, cause)
 
 /**
  * Whitelist diagnostic line (Debug only, exactly 7 fields):
