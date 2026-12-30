@@ -22,7 +22,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
 import dev.rippo.app.core.designsystem.RippoEmptyErrorStateKind
 import dev.rippo.app.core.designsystem.RippoTopBar
@@ -91,7 +91,7 @@ fun DraftsRoute(
             coroutineScope = scope,
         )
     }
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     DraftsScreen(
         state = state,
         callbacks = DraftsCallbacks(

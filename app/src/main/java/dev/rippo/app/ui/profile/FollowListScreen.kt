@@ -37,7 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.designsystem.RippoAvatar
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
 import dev.rippo.app.core.designsystem.RippoEmptyErrorStateKind
@@ -108,7 +108,7 @@ fun FollowListRoute(
             expectedTotalCount = expectedTotalCount,
         )
     }
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     FollowListScreen(
         state = state,
         isFollowers = isFollowers,

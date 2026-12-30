@@ -3,7 +3,6 @@ package dev.rippo.app.core.designsystem
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -13,6 +12,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.richtext.RichTextAnnotatedBuilder
 import dev.rippo.app.core.richtext.RichTextToken
 import dev.rippo.app.core.richtext.WeiboEmoticonRegistry
@@ -115,7 +115,7 @@ fun RippoRichText(
     onLinkClick: ((String) -> Unit)? = null,
 ) {
     val tokens = LocalRippoThemeTokens.current
-    val registryVersion by WeiboEmoticonRegistry.version.collectAsState()
+    val registryVersion by WeiboEmoticonRegistry.version.collectAsStateWithLifecycle()
     val parsedTokens = remember(html) { WeiboRichTextParser.parse(html) }
     val annotated = remember(parsedTokens, tokens.accent, registryVersion) {
         RichTextAnnotatedBuilder.build(tokens = parsedTokens, accentColor = tokens.accent)
@@ -152,7 +152,7 @@ fun RippoRichText(
     onLinkClick: ((String) -> Unit)? = null,
 ) {
     val themeTokens = LocalRippoThemeTokens.current
-    val registryVersion by WeiboEmoticonRegistry.version.collectAsState()
+    val registryVersion by WeiboEmoticonRegistry.version.collectAsStateWithLifecycle()
     val annotated = remember(tokens, themeTokens.accent, registryVersion) {
         RichTextAnnotatedBuilder.build(tokens = tokens, accentColor = themeTokens.accent)
     }

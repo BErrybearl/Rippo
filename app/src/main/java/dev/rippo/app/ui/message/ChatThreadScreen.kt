@@ -31,7 +31,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rippo.app.core.designsystem.RippoEmptyErrorState
 import dev.rippo.app.core.designsystem.RippoEmptyErrorStateKind
 import dev.rippo.app.core.designsystem.RippoOnlineErrorState
@@ -91,7 +91,7 @@ fun ChatThreadRoute(
             isGroup = isGroup,
         )
     }
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     ChatThreadScreen(
         state = state,
         onInputChange = viewModel::onInputChange,
