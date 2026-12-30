@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,6 +131,8 @@ import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_FONT_SIZE
 import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_HORIZONTAL_PADDING
 import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_MAX_HEIGHT
 import dev.rippo.app.ui.components.POST_CARD_VIP_BADGE_VERTICAL_PADDING
+import dev.rippo.app.ui.components.PostMenuIdIcon
+import dev.rippo.app.ui.components.PostMenuLinkIcon
 import dev.rippo.app.ui.components.postCardIsVerified
 import dev.rippo.app.ui.components.postCardMetaLine
 import dev.rippo.app.ui.components.postCardRegionLabel
@@ -287,6 +290,72 @@ fun detailTargetCommentHighlightPhase(elapsedMs: Long): DetailTargetCommentHighl
     }
     elapsedMs < DETAIL_TARGET_COMMENT_HIGHLIGHT_MS -> DetailTargetCommentHighlightPhase.ACTIVE
     else -> DetailTargetCommentHighlightPhase.FADING
+}
+
+/**
+ * P2-1：评论 Tab 计数口径统一：服务端有总数时以总数为准（含未加载/翻页），
+ * 总数为 0 但已加载到评论时回退到已加载数量，避免详情顶部与评论列表口径不一致。
+ */
+internal fun detailCommentTabLabel(totalCommentsCount: Int, loadedCommentsCount: Int): String {
+    val count = when {
+        totalCommentsCount > 0 -> totalCommentsCount
+        loadedCommentsCount > 0 -> loadedCommentsCount
+        else -> 0
+    }
+    return "评论 ($count)"
+}
+
+/** 已加载评论总数（根评论 + 各级楼中楼），用于与微博总数比较判断是否还有未加载评论。 */
+fun detailLoadedCommentCount(comments: List<RippoComment>): Int =
+    comments.sumOf { comment -> 1 + detailLoadedCommentCount(comment.subComments) }
+
+/**
+ * P1：通知定位目标评论的实时可见性判定（仅基于页面已持有的数据，不臆断被某条规则屏蔽）。
+ * - VISIBLE：目标已在当前已加载列表内；
+ * - LOAD_FAILED：评论加载失败，无法定位；
+ * - NOT_LOADED：已加载评论总数少于服务端总数，目标可能在后续分页/回复中；
+ * - MISSING：已加载覆盖总数但目标仍缺失（可能被过滤规则隐藏、已删除或暂不可见）。
+ */
+enum class DetailTargetCommentVisibility {
+    NONE,
+    VISIBLE,
+    LOAD_FAILED,
+    NOT_LOADED,
+    MISSING,
+}
+
+fun detailTargetCommentVisibility(
+    comments: List<RippoComment>,
+    targetId: String?,
+    totalCommentsCount: Int,
+    loadFailure: OnlineFailureKind?,
+): DetailTargetCommentVisibility {
+    val normalized = targetId?.trim().orEmpty()
+    if (normalized.isEmpty()) return DetailTargetCommentVisibility.NONE
+    if (loadFailure != null) return DetailTargetCommentVisibility.LOAD_FAILED
+    if (detailTargetCommentPosition(comments, normalized) != null) {
+        return DetailTargetCommentVisibility.VISIBLE
+    }
+    val total = totalCommentsCount.coerceAtLeast(0)
+    val loaded = detailLoadedCommentCount(comments)
+    return if (total > loaded) {
+        DetailTargetCommentVisibility.NOT_LOADED
+    } else {
+        DetailTargetCommentVisibility.MISSING
+    }
+}
+
+/**
+ * 目标评论定位失败时的提示文案：
+ * - 加载失败：明确提示重试，不误报屏蔽；
+ * - 已加载数 < 服务端总数：可能只是尚未加载到底，不臆断删除/屏蔽；
+ * - 已加载覆盖总数仍缺失：可能被过滤规则隐藏，也可能已删除/暂不可见，文案保持克制。
+ */
+fun detailTargetCommentNoticeMessage(status: DetailTargetCommentVisibility): String? = when (status) {
+    DetailTargetCommentVisibility.LOAD_FAILED -> "评论加载失败，下拉刷新重试"
+    DetailTargetCommentVisibility.NOT_LOADED -> "该评论可能尚未加载到，下拉刷新重试"
+    DetailTargetCommentVisibility.MISSING -> "该评论可能已被过滤规则隐藏，或已删除/暂不可见"
+    DetailTargetCommentVisibility.VISIBLE, DetailTargetCommentVisibility.NONE -> null
 }
 
 /** P1-4：根评论高亮底色（V4 中性 surfaceHigh，相对 canvas 在浅/深/AMOLED 下均清晰可辨）。 */
@@ -483,12 +552,17 @@ fun PostDetailScreen(
     }
     var highlightedCommentId by remember(state.post.id) { mutableStateOf<String?>(null) }
     var highlightedSubCommentId by remember(state.post.id) { mutableStateOf<String?>(null) }
+    var targetCommentVisibility by remember(state.post.id, targetCommentId) {
+        mutableStateOf(DetailTargetCommentVisibility.NONE)
+    }
     var subCommentThreadId by rememberSaveable(state.post.id) { mutableStateOf<String?>(null) }
     val subCommentThreadRoot =
         subCommentThreadId?.let { id -> state.comments.firstOrNull { it.id == id } }
     val detailScope = rememberCoroutineScope()
     val latestSelectedTab = rememberUpdatedState(state.selectedTab)
     val latestLoadFailure = rememberUpdatedState(state.loadFailure)
+    val latestComments = rememberUpdatedState(state.comments)
+    val latestCommentsCount = rememberUpdatedState(state.post.commentsCount)
     val latestFocusCommentsOnEnter = rememberUpdatedState(focusCommentsOnEnter)
     val latestCallbacks = rememberUpdatedState(callbacks)
 
@@ -536,18 +610,48 @@ fun PostDetailScreen(
         state.loadFailure,
         state.selectedTab,
     ) {
-        if (targetCommentId == null || targetCommentHandled) return@LaunchedEffect
-        // 评论异步到达前（空列表）或加载失败时等待：评论出现后 effect 会因 state.comments 变化重跑。
-        if (state.loadFailure != null) return@LaunchedEffect
-        val position = detailTargetCommentPosition(state.comments, targetCommentId)
-        if (position == null) {
-            // 目标评论尚未到达时先定位到评论区（显示空态/加载位），评论到达后再精确滚动。
-            if (state.comments.isEmpty() && state.selectedTab == DetailTab.COMMENTS) {
-                val targetListState = if (enableTabSwipe) commentsListState else singleListState
-                targetListState.animateScrollToItem(DETAIL_COMMENTS_SECTION_INDEX)
+        if (targetCommentId == null) {
+            targetCommentVisibility = DetailTargetCommentVisibility.NONE
+            return@LaunchedEffect
+        }
+        // P1：等一帧布局/状态稳定，再按最新评论列表与失败态做实时可见性校验（避免误报屏蔽/删除）。
+        withFrameNanos { }
+        val visibility = detailTargetCommentVisibility(
+            comments = latestComments.value,
+            targetId = targetCommentId,
+            totalCommentsCount = latestCommentsCount.value,
+            loadFailure = latestLoadFailure.value,
+        )
+        if (visibility != DetailTargetCommentVisibility.VISIBLE) {
+            targetCommentVisibility = visibility
+            if (targetCommentHandled) {
+                // 定位完成后评论被刷新/过滤/删除：实时撤掉高亮并保留准确提示。
+                highlightedCommentId = null
+                highlightedSubCommentId = null
+                if (state.selectedTab == DetailTab.COMMENTS) {
+                    // 提示条在评论区顶部；回到评论区开头让用户看得到准确原因。
+                    val targetListState = if (enableTabSwipe) commentsListState else singleListState
+                    targetListState.animateScrollToItem(DETAIL_COMMENTS_SECTION_INDEX)
+                }
+                return@LaunchedEffect
+            }
+            if (visibility == DetailTargetCommentVisibility.LOAD_FAILED) return@LaunchedEffect
+            if (latestComments.value.isEmpty()) {
+                // 评论尚未加载到：先定位到评论区（显示空态/加载位），评论到达后 effect 会重跑。
+                if (state.selectedTab == DetailTab.COMMENTS) {
+                    val targetListState = if (enableTabSwipe) commentsListState else singleListState
+                    targetListState.animateScrollToItem(DETAIL_COMMENTS_SECTION_INDEX)
+                } else {
+                    latestCallbacks.value.onSelectTab(DetailTab.COMMENTS)
+                }
+            } else if (state.selectedTab != DetailTab.COMMENTS) {
+                latestCallbacks.value.onSelectTab(DetailTab.COMMENTS)
             }
             return@LaunchedEffect
         }
+
+        targetCommentVisibility = DetailTargetCommentVisibility.NONE
+        if (targetCommentHandled) return@LaunchedEffect
         if (state.selectedTab != DetailTab.COMMENTS) {
             latestCallbacks.value.onSelectTab(DetailTab.COMMENTS)
             return@LaunchedEffect
@@ -556,13 +660,52 @@ fun PostDetailScreen(
             snapshotFlow { detailPagerState.settledPage }
                 .first { it == DetailTab.COMMENTS.ordinal }
         }
-        targetCommentHandled = true
-        val rootComment = state.comments[position.rootIndex]
+        // 切页/等待停稳期间列表可能再次刷新：解析前再等一帧并重新校验。
+        withFrameNanos { }
+        val settledComments = latestComments.value
+        val settledVisibility = detailTargetCommentVisibility(
+            comments = settledComments,
+            targetId = targetCommentId,
+            totalCommentsCount = latestCommentsCount.value,
+            loadFailure = latestLoadFailure.value,
+        )
+        val position = if (settledVisibility == DetailTargetCommentVisibility.VISIBLE) {
+            detailTargetCommentPosition(settledComments, targetCommentId)
+        } else {
+            null
+        }
+        if (position == null) {
+            targetCommentVisibility = settledVisibility
+            return@LaunchedEffect
+        }
         val targetListState = if (enableTabSwipe) commentsListState else singleListState
         targetListState.animateScrollToItem(DETAIL_COMMENTS_SECTION_INDEX + position.rootIndex)
-        highlightedCommentId = rootComment.id
-        highlightedSubCommentId = if (position.isSubComment) {
-            rootComment.subComments.getOrNull(position.subIndex)?.id
+        // 滚动完成后再校验一次：目标若刚刚消失/移位则不高亮，改给提示或更新滚动位置。
+        withFrameNanos { }
+        val finalComments = latestComments.value
+        val finalVisibility = detailTargetCommentVisibility(
+            comments = finalComments,
+            targetId = targetCommentId,
+            totalCommentsCount = latestCommentsCount.value,
+            loadFailure = latestLoadFailure.value,
+        )
+        val finalPosition = if (finalVisibility == DetailTargetCommentVisibility.VISIBLE) {
+            detailTargetCommentPosition(finalComments, targetCommentId)
+        } else {
+            null
+        }
+        if (finalPosition == null) {
+            targetCommentVisibility = finalVisibility
+            return@LaunchedEffect
+        }
+        if (finalPosition != position) {
+            targetListState.animateScrollToItem(DETAIL_COMMENTS_SECTION_INDEX + finalPosition.rootIndex)
+        }
+        targetCommentHandled = true
+        val finalRoot = finalComments[finalPosition.rootIndex]
+        highlightedCommentId = finalRoot.id
+        highlightedSubCommentId = if (finalPosition.isSubComment) {
+            finalRoot.subComments.getOrNull(finalPosition.subIndex)?.id
         } else {
             null
         }
@@ -672,6 +815,16 @@ fun PostDetailScreen(
                             if (quickRepostEnabled && callbacks.onQuickRepost != null) {
                                 DropdownMenuItem(
                                     text = { Text("快转") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = RippoIcons.Repost,
+                                            contentDescription = null,
+                                            tint = tokens.textSecondary,
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .testTag("detail_menu_icon_quick_repost"),
+                                        )
+                                    },
                                     onClick = {
                                         detailMenuExpanded = false
                                         callbacks.onQuickRepost.invoke(state.post)
@@ -681,6 +834,16 @@ fun PostDetailScreen(
                             }
                             DropdownMenuItem(
                                 text = { Text("复制微博链接") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = PostMenuLinkIcon,
+                                        contentDescription = null,
+                                        tint = tokens.textSecondary,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .testTag("detail_menu_icon_copy_link"),
+                                    )
+                                },
                                 onClick = {
                                     detailMenuExpanded = false
                                     handleCopy(rippoPostStatusLink(state.post))
@@ -689,6 +852,16 @@ fun PostDetailScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("复制微博 ID") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = PostMenuIdIcon,
+                                        contentDescription = null,
+                                        tint = tokens.textSecondary,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .testTag("detail_menu_icon_copy_id"),
+                                    )
+                                },
                                 onClick = {
                                     detailMenuExpanded = false
                                     handleCopy(rippoPostStatusId(state.post))
@@ -697,6 +870,16 @@ fun PostDetailScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("微博元信息") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = RippoIcons.Info,
+                                        contentDescription = null,
+                                        tint = tokens.textSecondary,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .testTag("detail_menu_icon_meta"),
+                                    )
+                                },
                                 onClick = {
                                     detailMenuExpanded = false
                                     showMetaDialog = true
@@ -707,6 +890,20 @@ fun PostDetailScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(if (callbacks.isReadLater) "移出稍后再看" else "加入稍后再看")
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (callbacks.isReadLater) {
+                                                RippoIcons.BookmarkFilled
+                                            } else {
+                                                RippoIcons.BookmarkAdd
+                                            },
+                                            contentDescription = null,
+                                            tint = tokens.textSecondary,
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .testTag("detail_menu_icon_read_later"),
+                                        )
                                     },
                                     onClick = {
                                         detailMenuExpanded = false
@@ -765,6 +962,7 @@ fun PostDetailScreen(
                 showSourceTail = showSourceTail,
                 highlightedCommentId = highlightedCommentId,
                 highlightedSubCommentId = highlightedSubCommentId,
+                targetCommentVisibility = targetCommentVisibility,
                 onOpenSubCommentThread = { comment -> subCommentThreadId = comment.id },
                 onLoadLongText = onLoadLongText,
                 loadedLongText = loadedLongText,
@@ -829,6 +1027,7 @@ fun PostDetailScreen(
                             onSelectTab = callbacks.onSelectTab,
                             onChangeCommentSort = callbacks.onChangeCommentSort,
                             showSortStrip = state.loadFailure == null,
+                            loadedCommentsCount = state.comments.size,
                         )
                     }
 
@@ -848,6 +1047,7 @@ fun PostDetailScreen(
                         showAbsoluteTime = showAbsoluteTime,
                         highlightedCommentId = highlightedCommentId,
                         highlightedSubCommentId = highlightedSubCommentId,
+                        targetCommentVisibility = targetCommentVisibility,
                         onOpenSubCommentThread = { comment -> subCommentThreadId = comment.id },
                     )
                 }
@@ -917,6 +1117,7 @@ private fun DetailStickyTabBar(
     onSelectTab: (DetailTab) -> Unit,
     onChangeCommentSort: (CommentSort) -> Unit,
     showSortStrip: Boolean = true,
+    loadedCommentsCount: Int = 0,
 ) {
     val tokens = LocalRippoThemeTokens.current
     Surface(color = tokens.cardSurface) {
@@ -925,6 +1126,7 @@ private fun DetailStickyTabBar(
                 post = post,
                 selectedTab = selectedTab,
                 onSelectTab = onSelectTab,
+                loadedCommentsCount = loadedCommentsCount,
             )
             HorizontalDivider(thickness = 0.5.dp, color = tokens.hairline)
             if (selectedTab == DetailTab.COMMENTS && showSortStrip) {
@@ -953,10 +1155,18 @@ private fun LazyListScope.detailTabContentItems(
     showAbsoluteTime: Boolean,
     highlightedCommentId: String? = null,
     highlightedSubCommentId: String? = null,
+    targetCommentVisibility: DetailTargetCommentVisibility = DetailTargetCommentVisibility.NONE,
     onOpenSubCommentThread: ((RippoComment) -> Unit)? = null,
 ) {
     val failure = state.loadFailure
     if (failure != null) {
+        if (tab == DetailTab.COMMENTS) {
+            detailTargetCommentNoticeMessage(targetCommentVisibility)?.let { notice ->
+                item(key = "detail_target_comment_notice") {
+                    DetailTargetCommentNotice(message = notice)
+                }
+            }
+        }
         item(key = "detail_load_error") {
             DetailLoadErrorState(
                 failureKind = failure,
@@ -968,6 +1178,11 @@ private fun LazyListScope.detailTabContentItems(
     }
     when (tab) {
         DetailTab.COMMENTS -> {
+            detailTargetCommentNoticeMessage(targetCommentVisibility)?.let { notice ->
+                item(key = "detail_target_comment_notice") {
+                    DetailTargetCommentNotice(message = notice)
+                }
+            }
             if (state.comments.isEmpty()) {
                 item(key = "empty_comments") {
                     DetailEmptyState(
@@ -1069,6 +1284,7 @@ private fun DetailSwipeableTabPager(
     showSourceTail: Boolean,
     highlightedCommentId: String? = null,
     highlightedSubCommentId: String? = null,
+    targetCommentVisibility: DetailTargetCommentVisibility = DetailTargetCommentVisibility.NONE,
     onOpenSubCommentThread: ((RippoComment) -> Unit)? = null,
     onLoadLongText: (suspend (String) -> String)?,
     loadedLongText: String,
@@ -1163,6 +1379,7 @@ private fun DetailSwipeableTabPager(
                         onSelectTab = callbacks.onSelectTab,
                         onChangeCommentSort = callbacks.onChangeCommentSort,
                         showSortStrip = state.loadFailure == null,
+                        loadedCommentsCount = state.comments.size,
                     )
                 }
 
@@ -1182,6 +1399,7 @@ private fun DetailSwipeableTabPager(
                     showAbsoluteTime = showAbsoluteTime,
                     highlightedCommentId = highlightedCommentId,
                     highlightedSubCommentId = highlightedSubCommentId,
+                    targetCommentVisibility = targetCommentVisibility,
                     onOpenSubCommentThread = onOpenSubCommentThread,
                 )
             }
@@ -1832,6 +2050,7 @@ private fun DetailStickyTabs(
     post: RippoPost,
     selectedTab: DetailTab,
     onSelectTab: (DetailTab) -> Unit,
+    loadedCommentsCount: Int = 0,
 ) {
     val tokens = LocalRippoThemeTokens.current
     Row(
@@ -1843,15 +2062,10 @@ private fun DetailStickyTabs(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         SHARE_TAB_DISPLAY_ORDER.forEach { tab ->
-            val count = when (tab) {
-                DetailTab.COMMENTS -> post.commentsCount
-                DetailTab.REPOSTS -> post.repostsCount
-                DetailTab.LIKES -> post.likesCount
-            }
             val label = when (tab) {
-                DetailTab.REPOSTS -> "转发 ($count)"
-                DetailTab.COMMENTS -> "评论 ($count)"
-                DetailTab.LIKES -> "赞 ($count)"
+                DetailTab.REPOSTS -> "转发 (${post.repostsCount})"
+                DetailTab.COMMENTS -> detailCommentTabLabel(post.commentsCount, loadedCommentsCount)
+                DetailTab.LIKES -> "赞 (${post.likesCount})"
             }
             val selected = selectedTab == tab
             Box(
@@ -1933,6 +2147,32 @@ private fun DetailCommentSortStrip(
                 modifier = Modifier.size(14.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun DetailTargetCommentNotice(message: String) {
+    val tokens = LocalRippoThemeTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(tokens.surfaceHigh)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag("detail_target_comment_notice"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = RippoIcons.Info,
+            contentDescription = null,
+            tint = tokens.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = tokens.textSecondary,
+        )
     }
 }
 

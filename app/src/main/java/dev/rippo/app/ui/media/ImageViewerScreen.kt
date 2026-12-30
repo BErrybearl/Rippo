@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -106,10 +106,14 @@ import coil3.request.crossfade
 import dev.rippo.app.core.designsystem.ImageSourceBoundsRegistry
 import dev.rippo.app.core.icons.RippoIcons
 import dev.rippo.app.core.theme.DurationImageZoom
+import dev.rippo.app.core.theme.DurationViewerEnter
+import dev.rippo.app.core.theme.DurationViewerExit
 import dev.rippo.app.core.theme.EaseDragScale
 import dev.rippo.app.core.theme.EaseSlide
 import dev.rippo.app.core.theme.LocalRippoThemeTokens
 import dev.rippo.app.core.theme.SpringDismissCancel
+import dev.rippo.app.core.theme.isMotionEnabled
+import dev.rippo.app.core.theme.motionDuration
 import dev.rippo.app.domain.model.RippoComment
 import dev.rippo.app.domain.model.RippoMedia
 import dev.rippo.app.domain.model.RippoPost
@@ -152,9 +156,9 @@ internal val VIEWER_DISMISS_VELOCITY_DP = 200.dp
 /** 拖拽关闭时经 EaseDragScale 非线性衰减后的最低缩放。 */
 internal const val VIEWER_DISMISS_MIN_SCALE = 0.70f
 /** V6.6 Share 级看图器打开缩放动画时长（ms）。 */
-internal const val VIEWER_ENTER_DURATION_MS = 190
+internal const val VIEWER_ENTER_DURATION_MS = DurationViewerEnter
 /** V6.6 Share 级看图器关闭缩放动画时长（ms）。 */
-internal const val VIEWER_EXIT_DURATION_MS = 180
+internal const val VIEWER_EXIT_DURATION_MS = DurationViewerExit
 /** 无缩略图坐标时的兜底轻缩放比例。 */
 internal const val VIEWER_FALLBACK_SCALE = 0.92f
 
@@ -372,6 +376,8 @@ fun ImageViewerScreen(
     sourceBoundsProvider: (RippoMedia) -> Rect? = ImageSourceBoundsRegistry::lookup,
     /** V6.6 是否启用打开/关闭缩放动画（false 时立即跳变/关闭，适用于关闭系统动效）。 */
     motionEnabled: Boolean = true,
+    /** 全站动效速度倍率（`RippoPreferencesState.animationSpeedScale`）；0 表示关闭动效。 */
+    motionSpeedScale: Float = 1f,
     /** V6.6 是否由看图器自身作为透明覆盖层承接进入/退出缩放与系统返回拦截。 */
     useOverlayHost: Boolean = true,
     imageContent: (@Composable (
@@ -398,6 +404,20 @@ fun ImageViewerScreen(
     // V5.1：纯黑背景看图器强制白色状态栏图标，退出时恢复原值。
     val view = LocalView.current
     val context = LocalContext.current
+    // 入退场时长统一走 RippoMotion：叠加应用内倍率与系统 ANIMATOR_DURATION_SCALE；0 = 关闭动效。
+    val systemAnimationScale = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        }.getOrDefault(1f)
+    }
+    val viewerEnterDurationMs = motionDuration(DurationViewerEnter, motionSpeedScale, systemAnimationScale)
+    val viewerExitDurationMs = motionDuration(DurationViewerExit, motionSpeedScale, systemAnimationScale)
+    val viewerZoomDurationMs = motionDuration(DurationImageZoom, motionSpeedScale, systemAnimationScale)
+    val motionActive = motionEnabled && isMotionEnabled(motionSpeedScale, systemAnimationScale)
     if (!view.isInEditMode) {
         val window = remember(context) { context.findActivity()?.window }
         DisposableEffect(window, view) {
@@ -415,11 +435,11 @@ fun ImageViewerScreen(
     }
 
     // 拖拽偏移与进出场动画状态：
-    // - enterProgress: 0f（缩略图原位/透明）-> 1f（全屏黑底），190ms FastOutSlowInEasing；
-    // - exitFraction:  0f（当前位置/拖拽位置）-> 1f（当前页缩略图原位/全透明），180ms FastOutSlowInEasing。
+    // - enterProgress: 0f（缩略图原位/透明）-> 1f（全屏黑底），RippoMotion DurationViewerEnter + EaseSlide；
+    // - exitFraction:  0f（当前位置/拖拽位置）-> 1f（当前页缩略图原位/全透明），DurationViewerExit + EaseSlide。
     val dragOffsetX = remember { Animatable(0f) }
     val dragOffsetY = remember { Animatable(0f) }
-    val enterProgress = remember { Animatable(if (motionEnabled && useOverlayHost) 0f else 1f) }
+    val enterProgress = remember { Animatable(if (motionActive && useOverlayHost) 0f else 1f) }
     val exitFraction = remember { Animatable(0f) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var containerTopLeft by remember { mutableStateOf(Offset.Zero) }
@@ -432,8 +452,8 @@ fun ImageViewerScreen(
         computeSourceZoomTransform(enterSourceRect, containerSize, containerTopLeft)
     }
     // 仅在首次拿到有效容器尺寸后启动打开缩放，避免首帧闪现全屏黑底或 1x 原图。
-    LaunchedEffect(hasContainerSize, motionEnabled, useOverlayHost, mediaList.isEmpty()) {
-        if (!motionEnabled || !useOverlayHost || mediaList.isEmpty()) {
+    LaunchedEffect(hasContainerSize, motionActive, viewerEnterDurationMs, useOverlayHost, mediaList.isEmpty()) {
+        if (!motionActive || viewerEnterDurationMs <= 0 || !useOverlayHost || mediaList.isEmpty()) {
             if (enterProgress.value < 1f) enterProgress.snapTo(1f)
             return@LaunchedEffect
         }
@@ -441,8 +461,8 @@ fun ImageViewerScreen(
             enterProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = VIEWER_ENTER_DURATION_MS,
-                    easing = FastOutSlowInEasing,
+                    durationMillis = viewerEnterDurationMs,
+                    easing = EaseSlide,
                 ),
             )
         }
@@ -459,7 +479,8 @@ fun ImageViewerScreen(
     val latestSourceBoundsProvider by rememberUpdatedState(sourceBoundsProvider)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val latestOnDragDismissed by rememberUpdatedState(onDragDismissed)
-    val latestMotionEnabled by rememberUpdatedState(motionEnabled)
+    val latestMotionActive by rememberUpdatedState(motionActive)
+    val latestViewerExitDurationMs by rememberUpdatedState(viewerExitDurationMs)
     val latestUseOverlayHost by rememberUpdatedState(useOverlayHost)
 
     // 单次关闭门禁：防止双击/连点/拖拽/系统返回并发触发两次 onDismiss（双 pop），
@@ -487,7 +508,9 @@ fun ImageViewerScreen(
             } else {
                 null
             }
-            if (!latestMotionEnabled || !latestUseOverlayHost || mediaForExit == null) {
+            if (!latestMotionActive || latestViewerExitDurationMs <= 0 ||
+                !latestUseOverlayHost || mediaForExit == null
+            ) {
                 isExiting = true
                 exitStartTransform = ImageZoomTransform.Identity
                 exitTargetTransform = resolvedTarget
@@ -532,8 +555,8 @@ fun ImageViewerScreen(
                     exitFraction.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(
-                            durationMillis = VIEWER_EXIT_DURATION_MS,
-                            easing = FastOutSlowInEasing,
+                            durationMillis = latestViewerExitDurationMs,
+                            easing = EaseSlide,
                         ),
                     )
                     // 保持退出终态（exitFraction=1f、alpha=0f），绝不在宿主移除页面前复位造成闪回。
@@ -571,7 +594,7 @@ fun ImageViewerScreen(
             .drawBehind {
                 val alpha = when {
                     isExiting -> exitStartScrimAlpha * (1f - exitFraction.value)
-                    !hasContainerSize && motionEnabled && useOverlayHost && mediaList.isNotEmpty() -> 0f
+                    !hasContainerSize && motionActive && useOverlayHost && mediaList.isNotEmpty() -> 0f
                     else -> {
                         val distance = hypot(dragOffsetX.value, dragOffsetY.value)
                         computeDismissBackdropAlpha(distance, dismissThresholdPx) * enterProgress.value
@@ -748,7 +771,7 @@ fun ImageViewerScreen(
                                     (1f - exitFraction.value).coerceIn(0f, 1f)
                                 }
                             }
-                            !hasContainerSize && motionEnabled && useOverlayHost -> 0f
+                            !hasContainerSize && motionActive && useOverlayHost -> 0f
                             enterProgress.value < 1f -> {
                                 if (enterStartTransform != null) {
                                     (0.65f + 0.35f * (enterProgress.value / 0.25f).coerceIn(0f, 1f))
@@ -782,6 +805,7 @@ fun ImageViewerScreen(
                         isLivePlaying = pageLivePlaying,
                         isPagerOrDragInteracting = pagerState.isScrollInProgress || dragActive,
                         dismissThresholdPx = dismissThresholdPx,
+                        zoomDurationMs = viewerZoomDurationMs,
                         onTap = {
                             if (hideTopBarByDefault && !showChrome && !dismissCommitted) {
                                 showChrome = true
@@ -1089,6 +1113,7 @@ private fun ViewerImagePage(
     isLivePlaying: Boolean,
     isPagerOrDragInteracting: Boolean = false,
     dismissThresholdPx: Float,
+    zoomDurationMs: Int = DurationImageZoom,
     dragToReturnEnabled: Boolean = true,
     onTap: () -> Unit,
     onLongPress: (() -> Unit)? = null,
@@ -1132,16 +1157,21 @@ private fun ViewerImagePage(
                 onDoubleTap = { tapOffset ->
                     pageScope.launch {
                         if (scale.value > 1.05f) {
-                            launch {
-                                scale.animateTo(
-                                    targetValue = VIEWER_MIN_SCALE,
-                                    animationSpec = tween(DurationImageZoom, easing = EaseSlide),
+                            if (zoomDurationMs <= 0) {
+                                scale.snapTo(VIEWER_MIN_SCALE)
+                                offset.snapTo(Offset.Zero)
+                            } else {
+                                launch {
+                                    scale.animateTo(
+                                        targetValue = VIEWER_MIN_SCALE,
+                                        animationSpec = tween(zoomDurationMs, easing = EaseSlide),
+                                    )
+                                }
+                                offset.animateTo(
+                                    targetValue = Offset.Zero,
+                                    animationSpec = tween(zoomDurationMs, easing = EaseSlide),
                                 )
                             }
-                            offset.animateTo(
-                                targetValue = Offset.Zero,
-                                animationSpec = tween(DurationImageZoom, easing = EaseSlide),
-                            )
                         } else {
                             val targetScale = VIEWER_DOUBLE_TAP_SCALE
                             val center = Offset(
@@ -1150,16 +1180,21 @@ private fun ViewerImagePage(
                             )
                             val rawOffset = (center - tapOffset) * (targetScale - 1f)
                             val targetOffset = clampZoomOffset(rawOffset, targetScale, containerSize)
-                            launch {
-                                scale.animateTo(
-                                    targetValue = targetScale,
-                                    animationSpec = tween(DurationImageZoom, easing = EaseSlide),
+                            if (zoomDurationMs <= 0) {
+                                scale.snapTo(targetScale)
+                                offset.snapTo(targetOffset)
+                            } else {
+                                launch {
+                                    scale.animateTo(
+                                        targetValue = targetScale,
+                                        animationSpec = tween(zoomDurationMs, easing = EaseSlide),
+                                    )
+                                }
+                                offset.animateTo(
+                                    targetValue = targetOffset,
+                                    animationSpec = tween(zoomDurationMs, easing = EaseSlide),
                                 )
                             }
-                            offset.animateTo(
-                                targetValue = targetOffset,
-                                animationSpec = tween(DurationImageZoom, easing = EaseSlide),
-                            )
                         }
                     }
                 },

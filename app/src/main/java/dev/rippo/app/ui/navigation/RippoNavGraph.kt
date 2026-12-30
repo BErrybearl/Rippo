@@ -4131,7 +4131,7 @@ fun RippoMainShell(
         }
 
         // V6.6 #6：ImageViewer 透明覆盖宿主，直接叠加在常驻 MainTabs / 二级页之上；
-        // 关闭时立即 pop（skipExitMotion = true），由查看器自身播放 180ms 缩放回源图动效，零黑闪。
+        // 关闭时立即 pop（skipExitMotion = true），由查看器自身按 RippoMotion 时长播放缩放回源图动效，零黑闪。
         activeImageViewerRoute?.let { viewerRoute ->
             key(activeImageViewerEntryId) {
                 ImageViewerScreen(
@@ -4147,6 +4147,7 @@ fun RippoMainShell(
                     hideTopBarByDefault = preferences.state.hideMediaTopBarByDefault,
                     hapticFeedbackEnabled = preferences.state.hapticFeedbackEnabled,
                     motionEnabled = routeMotionEnabled,
+                    motionSpeedScale = routeMotionSpeedScale,
                     useOverlayHost = true,
                     onDismiss = { popRoute(skipExitMotion = true) },
                     onDragDismissed = { popRoute(skipExitMotion = true) },
