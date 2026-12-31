@@ -31,6 +31,17 @@ data class ChangelogEntry(
 /** Rippo 本地更新日志（「关于与分享 → 历史版本」）。 */
 val RIPPO_CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "0.0.2",
+        date = "2026-12-31",
+        title = "体验精修、设置瘦身与架构升级",
+        highlights = listOf(
+            "修复首页及底部栏回顶/顶刷、时间流顶部刷新防回弹与退出博主博文防闪加载页",
+            "修复顶栏箭头漂移、头像刷新闪首字占位、白图内描边、FAB 滚隐与抽屉排序",
+            "设置中心瘦身重组与样式统一、重绘图标与实心底栏、访客头像与骨架屏升级",
+            "凭据内存缓存、收藏/点赞/通知接口容错与标准生命周期/模块化架构升级",
+        ),
+    ),
+    ChangelogEntry(
         version = "0.0.1",
         date = "2026-12-30",
         title = "Rippo 首次发布",

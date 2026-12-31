@@ -20,11 +20,11 @@ android {
         versionCode = (
             project.findProperty("rippoVersionCode")
                 ?: project.findProperty("rippo.versionCode")
-            )?.toString()?.toIntOrNull() ?: 1
+            )?.toString()?.toIntOrNull() ?: 2
         versionName = (
             project.findProperty("rippoVersionName")
                 ?: project.findProperty("rippo.versionName")
-            )?.toString()?.takeIf { it.isNotBlank() } ?: "0.0.1"
+            )?.toString()?.takeIf { it.isNotBlank() } ?: "0.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
